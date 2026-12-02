@@ -1,7 +1,8 @@
-import {inject, Injectable, PLATFORM_ID} from '@angular/core';
+import { inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { Allergen, Ingredient, IngredientCategory } from '../models/ingredient.model';
-import {isPlatformBrowser} from '@angular/common';
 
 export interface CatalogItem {
   id: number;
@@ -9,13 +10,33 @@ export interface CatalogItem {
   group: 'MEAL_TYPE' | 'DISH_TYPE' | 'DIET_TYPE';
 }
 
+interface CatalogResponseDto {
+  id?: number;
+  name?: string;
+  group?: 'MEAL_TYPE' | 'DISH_TYPE' | 'DIET_TYPE';
+}
+
+interface BackendIngredientDto {
+  id: number;
+  name: string;
+  category?: IngredientCategory;
+  defaultUnit?: string;
+  isBranded?: boolean;
+  branded?: boolean;
+  brandName?: string;
+  allergens?: Allergen[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class CatalogService {
+  private readonly API_URL = 'http://localhost:8080/api';
   private readonly TYPES_KEY = 'kt1_catalog_types';
   private readonly CATS_KEY = 'kt1_catalog_categories';
   private readonly ALLERGENS_KEY = 'kt1_catalog_allergens';
+
+  private readonly http = inject(HttpClient);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private defaultTypes: CatalogItem[] = [
@@ -72,55 +93,42 @@ export class CatalogService {
   private allergensSubject = new BehaviorSubject<Allergen[]>(
     this.loadFromStorage(this.ALLERGENS_KEY, this.defaultAllergens)
   );
+  private ingredientsSubject = new BehaviorSubject<Ingredient[]>([]);
 
-  private ingredientsSubject = new BehaviorSubject<Ingredient[]>([
-    {
-      id: 1,
-      name: 'Brašno tip 400',
-      category: { id: 6, name: 'žitarice' },
-      defaultUnit: 'gram',
-      isBranded: false,
-      allergens: [{ id: 1, name: 'gluten' }]
-    },
-    {
-      id: 2,
-      name: 'Mleko 2.8%',
-      category: { id: 5, name: 'mlečni proizvodi' },
-      defaultUnit: 'mililitar',
-      isBranded: true,
-      brandName: 'Imlek Moja Kravica',
-      allergens: [{ id: 2, name: 'mleko' }]
-    },
-    {
-      id: 3,
-      name: 'Jaja',
-      category: { id: 3, name: 'meso' },
-      defaultUnit: 'komad',
-      isBranded: false,
-      allergens: [{ id: 3, name: 'jaja' }]
-    },
-    {
-      id: 4,
-      name: 'Kikiriki puter',
-      category: { id: 8, name: 'orašasti plodovi' },
-      defaultUnit: 'gram',
-      isBranded: true,
-      brandName: 'GymBeam',
-      allergens: [{ id: 4, name: 'kikiriki' }]
-    },
-    {
-      id: 5,
-      name: 'So',
-      category: { id: 7, name: 'začini' },
-      defaultUnit: 'po ukusu',
-      isBranded: false,
-      allergens: []
+  constructor() {
+    if (this.isBrowser) {
+      this.refreshIngredientsFromBackend();
     }
-  ]);
+  }
 
   private loadFromStorage<T>(key: string, fallback: T): T {
-    const raw = localStorage.getItem(key);
+    if (!this.isBrowser) return fallback;
+    const raw = window.localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
+  }
+
+  private saveToStorage<T>(key: string, value: T): void {
+    if (this.isBrowser) {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
+  }
+
+  refreshIngredientsFromBackend(): void {
+    this.http.get<BackendIngredientDto[]>(`${this.API_URL}/catalogs/ingredients`).subscribe({
+      next: (items) => {
+        const mapped: Ingredient[] = (items ?? []).map((ing) => ({
+          id: ing.id,
+          name: ing.name,
+          category: ing.category ?? { id: 1, name: 'ostalo' },
+          defaultUnit: ing.defaultUnit ?? 'gram',
+          isBranded: ing.isBranded ?? ing.branded ?? false,
+          brandName: ing.brandName,
+          allergens: ing.allergens ?? []
+        }));
+        this.ingredientsSubject.next(mapped);
+      },
+      error: (err) => console.error('Greška pri učitavanju namirnica:', err)
+    });
   }
 
   getRecipeTypes(): Observable<CatalogItem[]> { return this.recipeTypesSubject.asObservable(); }
@@ -129,44 +137,113 @@ export class CatalogService {
   getIngredients(): Observable<Ingredient[]> { return this.ingredientsSubject.asObservable(); }
 
   addRecipeType(name: string, group: CatalogItem['group']): void {
-    const current = this.recipeTypesSubject.value;
-    const nextId = current.length ? Math.max(...current.map(i => i.id)) + 1 : 1;
-    const updated = [...current, { id: nextId, name, group }];
-    localStorage.setItem(this.TYPES_KEY, JSON.stringify(updated));
-    this.recipeTypesSubject.next(updated);
+    this.http.post<CatalogResponseDto>(`${this.API_URL}/admin/catalogs/recipe-types`, { name, group }).subscribe({
+      next: (created) => {
+        const current = this.recipeTypesSubject.value;
+        const nextId = created?.id ?? (current.length ? Math.max(...current.map(i => i.id)) + 1 : 1);
+        const updated: CatalogItem[] = [
+          ...current,
+          { id: nextId, name: created?.name ?? name, group: created?.group ?? group }
+        ];
+        this.saveToStorage(this.TYPES_KEY, updated);
+        this.recipeTypesSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert(`Stavka "${name}" već postoji u bazi (409 Conflict).`);
+        } else {
+          console.error('Greška pri dodavanju tipa:', err);
+        }
+      }
+    });
   }
 
   deleteRecipeType(id: number): void {
-    const updated = this.recipeTypesSubject.value.filter(i => i.id !== id);
-    localStorage.setItem(this.TYPES_KEY, JSON.stringify(updated));
-    this.recipeTypesSubject.next(updated);
+    this.http.delete(`${this.API_URL}/admin/catalogs/recipe-types/${id}`).subscribe({
+      next: () => {
+        const updated = this.recipeTypesSubject.value.filter(i => i.id !== id);
+        this.saveToStorage(this.TYPES_KEY, updated);
+        this.recipeTypesSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert('Nije moguće obrisati stavku jer je povezana sa postojećim podacima.');
+        } else {
+          console.error('Greška pri brisanju tipa:', err);
+        }
+      }
+    });
   }
 
   addCategory(name: string): void {
-    const current = this.categoriesSubject.value;
-    const nextId = current.length ? Math.max(...current.map(i => i.id)) + 1 : 1;
-    const updated = [...current, { id: nextId, name }];
-    localStorage.setItem(this.CATS_KEY, JSON.stringify(updated));
-    this.categoriesSubject.next(updated);
+    this.http.post<CatalogResponseDto>(`${this.API_URL}/admin/catalogs/categories`, { name }).subscribe({
+      next: (created) => {
+        const current = this.categoriesSubject.value;
+        const nextId = created?.id ?? (current.length ? Math.max(...current.map(i => i.id)) + 1 : 1);
+        const updated: IngredientCategory[] = [...current, { id: nextId, name: created?.name ?? name }];
+        this.saveToStorage(this.CATS_KEY, updated);
+        this.categoriesSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert(`Kategorija "${name}" već postoji u bazi (409 Conflict).`);
+        } else {
+          console.error('Greška pri dodavanju kategorije:', err);
+        }
+      }
+    });
   }
 
   deleteCategory(id: number): void {
-    const updated = this.categoriesSubject.value.filter(i => i.id !== id);
-    localStorage.setItem(this.CATS_KEY, JSON.stringify(updated));
-    this.categoriesSubject.next(updated);
+    this.http.delete(`${this.API_URL}/admin/catalogs/categories/${id}`).subscribe({
+      next: () => {
+        const updated = this.categoriesSubject.value.filter(i => i.id !== id);
+        this.saveToStorage(this.CATS_KEY, updated);
+        this.categoriesSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert('Nije moguće obrisati kategoriju jer sadrži postojeće namirnice.');
+        } else {
+          console.error('Greška pri brisanju kategorije:', err);
+        }
+      }
+    });
   }
 
   addAllergen(name: string): void {
-    const current = this.allergensSubject.value;
-    const nextId = current.length ? Math.max(...current.map(i => i.id)) + 1 : 1;
-    const updated = [...current, { id: nextId, name }];
-    localStorage.setItem(this.ALLERGENS_KEY, JSON.stringify(updated));
-    this.allergensSubject.next(updated);
+    this.http.post<CatalogResponseDto>(`${this.API_URL}/admin/catalogs/allergens`, { name }).subscribe({
+      next: (created) => {
+        const current = this.allergensSubject.value;
+        const nextId = created?.id ?? (current.length ? Math.max(...current.map(i => i.id)) + 1 : 1);
+        const updated: Allergen[] = [...current, { id: nextId, name: created?.name ?? name }];
+        this.saveToStorage(this.ALLERGENS_KEY, updated);
+        this.allergensSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert(`Alergen "${name}" već postoji u bazi (409 Conflict).`);
+        } else {
+          console.error('Greška pri dodavanju alergena:', err);
+        }
+      }
+    });
   }
 
   deleteAllergen(id: number): void {
-    const updated = this.allergensSubject.value.filter(i => i.id !== id);
-    localStorage.setItem(this.ALLERGENS_KEY, JSON.stringify(updated));
-    this.allergensSubject.next(updated);
+    this.http.delete(`${this.API_URL}/admin/catalogs/allergens/${id}`).subscribe({
+      next: () => {
+        const updated = this.allergensSubject.value.filter(i => i.id !== id);
+        this.saveToStorage(this.ALLERGENS_KEY, updated);
+        this.allergensSubject.next(updated);
+      },
+      error: (err) => {
+        if (err?.status === 409 && this.isBrowser) {
+          window.alert('Nije moguće obrisati alergen jer je povezan sa postojećim namirnicama.');
+        } else {
+          console.error('Greška pri brisanju alergena:', err);
+        }
+      }
+    });
   }
 }
