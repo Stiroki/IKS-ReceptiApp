@@ -41,6 +41,14 @@ const routes: Routes = [
     path: 'notifications',
     loadChildren: () => import('./features/notifications/notifications-module').then(m => m.NotificationsModule)
   },
+  {
+    path: 'recipes',
+    loadChildren: () => import('./features/recipes/recipes-module').then((m) => m.RecipesModule)
+  },
+  {
+    path: 'my-reports',
+    loadChildren: () => import('./features/reports/reports-module').then((m) => m.ReportsModule)
+  },
   { path: '**', redirectTo: 'home' }
 ];
 
