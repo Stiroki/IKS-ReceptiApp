@@ -1,10 +1,11 @@
+// src/app/features/profile/profile-routing-module.ts
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { ProfilePage } from './pages/profile-page/profile-page';
 
 const routes: Routes = [
-  { path: ':username', component: ProfilePage },
-  { path: '', redirectTo: 'milana_chef', pathMatch: 'full' }
+  { path: '', component: ProfilePage },
+  { path: ':username', component: ProfilePage }
 ];
 
 @NgModule({

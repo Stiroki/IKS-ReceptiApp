@@ -1,318 +1,447 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import {
+  AbstractControl,
+  FormArray,
+  FormBuilder,
+  FormGroup,
+  ValidationErrors,
+  ValidatorFn,
+  Validators
+} from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { MatDialog } from '@angular/material/dialog';
-import { CatalogItem, CatalogService } from '../../../../core/services/catalog.service';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import {
+  PREPARATION_TYPE_LABELS,
+  PreparationStep,
+  PreparationType,
+  Recipe,
+  RecipeRequest
+} from '../../../../core/models/recipe.model';
+import { Allergen, Ingredient, RecipeIngredient } from '../../../../core/models/ingredient.model';
+import { CatalogItem } from '../../../../core/services/catalog.service';
 import { RecipeService } from '../../../../core/services/recipe.service';
-import { UserService } from '../../../../core/services/user.service';
-import { Allergen, Ingredient } from '../../../../core/models/ingredient.model';
-import { PreparationType } from '../../../../core/models/recipe.model';
-import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 
-interface StepFormValue {
-  title: string;
-  description: string;
-  imageUrl?: string;
-  preparationType: PreparationType;
-  durationMinutes?: number;
+export function conditionalDurationValidator(): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const group = control as FormGroup;
+    const prepType = group.get('preparationType')?.value as PreparationType | string | undefined;
+    const duration = group.get('durationMinutes')?.value as number | null | undefined;
+
+    if (!prepType) {
+      return null;
+    }
+
+    const isDurationOptional =
+      prepType === PreparationType.BEZ_TERMICKE_OBRADE || prepType === PreparationType.OSTALO;
+
+    if (!isDurationOptional && (duration === null || duration === undefined || duration <= 0)) {
+      return { durationRequiredForThermalStep: true };
+    }
+
+    return null;
+  };
 }
 
 @Component({
   selector: 'app-recipe-form',
   standalone: false,
   templateUrl: './recipe-form.html',
-  styleUrl: './recipe-form.css',
+  styleUrl: './recipe-form.css'
 })
 export class RecipeForm implements OnInit {
-  private fb = inject(FormBuilder);
-  private catalogService = inject(CatalogService);
-  private recipeService = inject(RecipeService);
-  private userService = inject(UserService);
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
-  private dialog = inject(MatDialog);
+  private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly recipeService = inject(RecipeService);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   isEditMode = false;
-  editingRecipeId?: number;
+  editingRecipeId: number | null = null;
+  isSubmitting = false;
+  isUploadingMedia = false;
 
-  basicForm!: FormGroup;
-  ingredientsForm!: FormGroup;
-  stepsForm!: FormGroup;
-  mediaOriginForm!: FormGroup;
-
-  mealTypesList: CatalogItem[] = [];
-  dishTypesList: CatalogItem[] = [];
-  dietTypesList: CatalogItem[] = [];
   availableIngredients: Ingredient[] = [];
+  mealTypes: CatalogItem[] = [];
+  dishTypes: CatalogItem[] = [];
+  dietTypes: CatalogItem[] = [];
+  detectedAllergens: Allergen[] = [];
 
-  preparationTypes: { value: PreparationType; label: string }[] = [
-    { value: 'KUVANJE', label: 'Kuvanje' },
-    { value: 'PECENJE', label: 'Pečenje' },
-    { value: 'PRZENJE', label: 'Prženje' },
-    { value: 'DINSTANJE', label: 'Dinstanje' },
-    { value: 'GRILOVANJE', label: 'Grilovanje' },
-    { value: 'POHOVANJE', label: 'Pohovanje' },
-    { value: 'KUVANJE_NA_PARI', label: 'Kuvanje na pari' },
-    { value: 'BEZ_TERMICKE_OBRADE', label: 'Priprema bez termičke obrade' },
-    { value: 'OSTALO', label: 'Ostalo' },
+  readonly preparationTypes = Object.values(PreparationType);
+  readonly preparationTypeLabels = PREPARATION_TYPE_LABELS;
+  readonly units: string[] = [
+    'gram',
+    'kilogram',
+    'mililitar',
+    'litar',
+    'komad',
+    'kašika',
+    'kašičica',
+    'po ukusu'
   ];
 
+  readonly basicInfoForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]],
+    story: ['', [Validators.maxLength(2000)]],
+    mealType: ['ručak', [Validators.required]],
+    dishType: ['glavno jelo', [Validators.required]],
+    dietType: ['mrsna', [Validators.required]],
+    defaultPortions: [2, [Validators.required, Validators.min(1)]],
+    totalDurationMinutes: [30, [Validators.required, Validators.min(1)]],
+    country: ['Srbija'],
+    region: [''],
+    city: [''],
+    originLatitude: [null as number | null],
+    originLongitude: [null as number | null]
+  });
+
+  readonly ingredientsForm = this.fb.group({
+    items: this.fb.array<FormGroup>([], [Validators.minLength(1)])
+  });
+
+  readonly stepsForm = this.fb.group({
+    steps: this.fb.array<FormGroup>([], [Validators.minLength(1)])
+  });
+
+  readonly mediaForm = this.fb.nonNullable.group({
+    mainImageUrl: [''],
+    additionalImages: this.fb.nonNullable.control<string[]>([]),
+    videoUrl: ['']
+  });
+
+  get ingredientItemsArray(): FormArray<FormGroup> {
+    return this.ingredientsForm.controls.items;
+  }
+
+  get stepsArray(): FormArray<FormGroup> {
+    return this.stepsForm.controls.steps;
+  }
+
   ngOnInit(): void {
-    this.initForms();
-    this.loadCatalogs();
+    this.recipeService.getIngredients().subscribe((items) => {
+      this.availableIngredients = items;
+      this.recalculateAllergens();
+      this.cdr.markForCheck();
+    });
+    this.recipeService.getMealTypes().subscribe((items) => {
+      this.mealTypes = items;
+      this.cdr.markForCheck();
+    });
+    this.recipeService.getDishTypes().subscribe((items) => {
+      this.dishTypes = items;
+      this.cdr.markForCheck();
+    });
+    this.recipeService.getDietTypes().subscribe((items) => {
+      this.dietTypes = items;
+      this.cdr.markForCheck();
+    });
+
+    this.ingredientsForm.valueChanges.subscribe(() => this.recalculateAllergens());
 
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.isEditMode = true;
       this.editingRecipeId = Number(idParam);
-      this.populateRecipeForEdit(this.editingRecipeId);
+      this.loadRecipeForEdit(this.editingRecipeId);
     } else {
       this.addIngredientRow();
       this.addStepRow();
     }
   }
 
-  private initForms(): void {
-    this.basicForm = this.fb.group({
-      title: ['', Validators.required],
-      mealTypes: [[], Validators.required],
-      dishType: ['', Validators.required],
-      dietTypes: [[], Validators.required],
-      servings: [4, [Validators.required, Validators.min(1)]],
-      totalPrepTimeMinutes: [30, [Validators.required, Validators.min(1)]],
-      story: [''],
-    });
+  private loadRecipeForEdit(id: number): void {
+    const cached = this.recipeService.getRecipeById(id);
+    if (cached) {
+      this.patchFormWithRecipe(cached);
+    }
 
-    this.ingredientsForm = this.fb.group({
-      items: this.fb.array([]),
-    });
-
-    this.stepsForm = this.fb.group({
-      steps: this.fb.array([]),
-    });
-
-    this.mediaOriginForm = this.fb.group({
-      mainImageUrl: [
-        'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600',
-        Validators.required,
-      ],
-      videoUrl: [''],
-      country: ['Srbija'],
-      region: ['Vojvodina'],
-      city: ['Novi Sad'],
+    this.recipeService.fetchRecipeById(id).subscribe({
+      next: (recipe) => {
+        this.patchFormWithRecipe(recipe);
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        if (!cached) {
+          this.snackBar.open('Recept nije pronađen.', 'Zatvori', { duration: 3500 });
+          this.router.navigate(['/profile']);
+        }
+      }
     });
   }
 
-  private loadCatalogs(): void {
-    this.catalogService.getRecipeTypes().subscribe((items) => {
-      this.mealTypesList = items.filter((i) => i.group === 'MEAL_TYPE');
-      this.dishTypesList = items.filter((i) => i.group === 'DISH_TYPE');
-      this.dietTypesList = items.filter((i) => i.group === 'DIET_TYPE');
-    });
-    this.catalogService.getIngredients().subscribe((ings) => {
-      this.availableIngredients = ings;
-    });
-  }
-
-  get ingredientsArray(): FormArray {
-    return this.ingredientsForm.get('items') as FormArray;
-  }
-
-  get stepsArray(): FormArray {
-    return this.stepsForm.get('steps') as FormArray;
-  }
-
-  addIngredientRow(ing?: Ingredient, amount?: number, unit?: string): void {
-    const group = this.fb.group({
-      ingredient: [ing || null, Validators.required],
-      amount: [amount ?? null], // Opciono za npr. "so po ukusu"
-      unit: [unit || ing?.defaultUnit || 'gram', Validators.required],
+  private patchFormWithRecipe(recipe: Recipe): void {
+    this.basicInfoForm.patchValue({
+      title: recipe.title,
+      story: recipe.story ?? '',
+      mealType: recipe.mealType,
+      dishType: recipe.dishType,
+      dietType: recipe.dietType,
+      defaultPortions: recipe.defaultPortions,
+      totalDurationMinutes: recipe.totalDurationMinutes,
+      country: recipe.country ?? '',
+      region: recipe.region ?? '',
+      city: recipe.city ?? '',
+      originLatitude: recipe.originLatitude ?? null,
+      originLongitude: recipe.originLongitude ?? null
     });
 
-    group.get('ingredient')?.valueChanges.subscribe((selected: Ingredient | null) => {
-      if (selected) {
-        group.get('unit')?.setValue(selected.defaultUnit);
+    this.ingredientItemsArray.clear();
+    if (recipe.recipeIngredients && recipe.recipeIngredients.length > 0) {
+      for (const item of recipe.recipeIngredients) {
+        this.addIngredientRow(item.ingredientId, item.quantity ?? null, item.unit);
+      }
+    } else if (recipe.ingredients.length > 0) {
+      for (const item of recipe.ingredients) {
+        this.addIngredientRow(item.ingredient.id, item.amount ?? null, item.unit);
+      }
+    } else {
+      this.addIngredientRow();
+    }
+
+    this.stepsArray.clear();
+    if (recipe.steps.length > 0) {
+      for (const step of recipe.steps) {
+        this.addStepRow(step);
+      }
+    } else {
+      this.addStepRow();
+    }
+
+    this.mediaForm.patchValue({
+      mainImageUrl: recipe.mainImageUrl ?? '',
+      additionalImages: recipe.additionalImages ?? [],
+      videoUrl: recipe.videoUrl ?? ''
+    });
+
+    this.recalculateAllergens();
+  }
+
+  addIngredientRow(ingredientId: number | null = null, quantity: number | null = null, unit = 'gram'): void {
+    const row = this.fb.group({
+      ingredientId: [ingredientId, [Validators.required]],
+      quantity: [quantity, [Validators.min(0.01)]],
+      unit: [unit, [Validators.required]]
+    });
+
+    row.get('ingredientId')?.valueChanges.subscribe((selectedId) => {
+      const found = this.availableIngredients.find((i) => i.id === selectedId);
+      if (found?.defaultUnit) {
+        row.patchValue({ unit: found.defaultUnit }, { emitEvent: false });
       }
     });
 
-    this.ingredientsArray.push(group);
+    this.ingredientItemsArray.push(row);
   }
 
   removeIngredientRow(index: number): void {
-    this.ingredientsArray.removeAt(index);
+    if (this.ingredientItemsArray.length > 1) {
+      this.ingredientItemsArray.removeAt(index);
+    }
   }
 
-  // Stavka 3: Automatsko izračunavanje prisutnih alergena iz izabranih namirnica
-  get detectedAllergens(): Allergen[] {
-    const map = new Map<number, Allergen>();
-    this.ingredientsArray.controls.forEach((ctrl) => {
-      const ing: Ingredient | null = ctrl.get('ingredient')?.value;
-      ing?.allergens?.forEach((a) => map.set(a.id, a));
-    });
-    return Array.from(map.values());
+  getIngredientById(id: number | null): Ingredient | undefined {
+    if (!id) return undefined;
+    return this.availableIngredients.find((i) => i.id === id);
   }
 
-  // Stavka 3.1: Korak pripreme sa uslovnim validatorom za trajanje
-  addStepRow(existing?: StepFormValue): void {
-    const type: PreparationType = existing?.preparationType || 'BEZ_TERMICKE_OBRADE';
-    const isOptionalDuration = type === 'BEZ_TERMICKE_OBRADE' || type === 'OSTALO';
+  recalculateAllergens(): void {
+    const byId = new Map<number, Allergen>();
+    for (const ctrl of this.ingredientItemsArray.controls) {
+      const id = ctrl.get('ingredientId')?.value as number | null;
+      const ingredient = this.getIngredientById(id);
+      for (const allergen of ingredient?.allergens ?? []) {
+        byId.set(allergen.id, allergen);
+      }
+    }
+    this.detectedAllergens = Array.from(byId.values());
+  }
 
-    const stepGroup = this.fb.group({
-      title: [existing?.title || '', Validators.required],
-      description: [existing?.description || '', Validators.required],
-      imageUrl: [existing?.imageUrl || ''],
-      preparationType: [type, Validators.required],
-      durationMinutes: [
-        existing?.durationMinutes ?? null,
-        isOptionalDuration ? [] : [Validators.required, Validators.min(1)],
-      ],
+  addStepRow(existing?: PreparationStep): void {
+    const nextOrder = this.stepsArray.length + 1;
+    const stepGroup = this.fb.group(
+      {
+        stepOrder: [existing?.stepOrder ?? nextOrder, [Validators.required, Validators.min(1)]],
+        title: [existing?.title ?? '', [Validators.required, Validators.maxLength(150)]],
+        description: [existing?.description ?? '', [Validators.required, Validators.maxLength(2000)]],
+        preparationType: [
+          (existing?.preparationType as PreparationType) ?? PreparationType.KUVANJE,
+          [Validators.required]
+        ],
+        durationMinutes: [existing?.durationMinutes ?? (null as number | null), [Validators.min(1)]],
+        imageUrls: [existing?.imageUrls ?? ([] as string[])]
+      },
+      { validators: [conditionalDurationValidator()] }
+    );
+
+    stepGroup.get('preparationType')?.valueChanges.subscribe(() => {
+      stepGroup.updateValueAndValidity({ emitEvent: false });
     });
-
-    stepGroup
-      .get('preparationType')
-      ?.valueChanges.subscribe((selectedType: PreparationType | null) => {
-        const durationCtrl = stepGroup.get('durationMinutes');
-        if (selectedType === 'BEZ_TERMICKE_OBRADE' || selectedType === 'OSTALO') {
-          durationCtrl?.clearValidators();
-        } else {
-          durationCtrl?.setValidators([Validators.required, Validators.min(1)]);
-        }
-        durationCtrl?.updateValueAndValidity();
-      });
 
     this.stepsArray.push(stepGroup);
   }
 
   removeStepRow(index: number): void {
-    this.stepsArray.removeAt(index);
-  }
-
-  onFileDropped(event: DragEvent): void {
-    event.preventDefault();
-    if (event.dataTransfer?.files.length) {
-      this.readImageFile(event.dataTransfer.files[0]);
-    }
-  }
-
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files?.length) {
-      this.readImageFile(input.files[0]);
-    }
-  }
-
-  private readImageFile(file: File): void {
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.mediaOriginForm.patchValue({ mainImageUrl: reader.result as string });
-    };
-    reader.readAsDataURL(file);
-  }
-
-  private populateRecipeForEdit(id: number): void {
-    const recipe = this.recipeService.getRecipeById(id);
-    if (!recipe) return;
-
-    this.basicForm.patchValue({
-      title: recipe.title,
-      mealTypes: recipe.mealTypes,
-      dishType: recipe.dishType,
-      dietTypes: recipe.dietTypes,
-      servings: recipe.servings,
-      totalPrepTimeMinutes: recipe.totalPrepTimeMinutes,
-      story: recipe.story || '',
-    });
-
-    recipe.ingredients.forEach((item) => {
-      const matchedIng =
-        this.availableIngredients.find((i) => i.id === item.ingredient.id) || item.ingredient;
-      this.addIngredientRow(matchedIng, item.amount, item.unit);
-    });
-
-    recipe.steps.forEach((s) => {
-      this.addStepRow({
-        title: s.title,
-        description: s.description,
-        imageUrl: s.imageUrl,
-        preparationType: s.preparationType,
-        durationMinutes: s.durationMinutes,
+    if (this.stepsArray.length > 1) {
+      this.stepsArray.removeAt(index);
+      this.stepsArray.controls.forEach((ctrl, idx) => {
+        ctrl.patchValue({ stepOrder: idx + 1 }, { emitEvent: false });
       });
-    });
+    }
+  }
 
-    this.mediaOriginForm.patchValue({
-      mainImageUrl: recipe.mainImageUrl,
-      videoUrl: recipe.videoUrl || '',
-      country: recipe.origin?.country || '',
-      region: recipe.origin?.region || '',
-      city: recipe.origin?.city || '',
+  isStepDurationRequired(stepGroup: AbstractControl): boolean {
+    const type = stepGroup.get('preparationType')?.value as PreparationType | undefined;
+    return type !== PreparationType.BEZ_TERMICKE_OBRADE && type !== PreparationType.OSTALO;
+  }
+
+  onMainImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.isUploadingMedia = true;
+    this.recipeService.uploadMedia(file).subscribe({
+      next: (res) => {
+        const fullUrl = res.url.startsWith('/uploads/')
+          ? `http://localhost:8080${res.url}`
+          : res.url;
+        this.mediaForm.patchValue({ mainImageUrl: fullUrl });
+        this.isUploadingMedia = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isUploadingMedia = false;
+        this.snackBar.open('Greška pri otpremanju glavne slike.', 'Zatvori', { duration: 3500 });
+        this.cdr.markForCheck();
+      }
     });
   }
 
-  submitRecipe(): void {
+  onAdditionalImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.isUploadingMedia = true;
+    this.recipeService.uploadMedia(file).subscribe({
+      next: (res) => {
+        const fullUrl = res.url.startsWith('/uploads/')
+          ? `http://localhost:8080${res.url}`
+          : res.url;
+        const current = this.mediaForm.controls.additionalImages.value;
+        this.mediaForm.patchValue({ additionalImages: [...current, fullUrl] });
+        this.isUploadingMedia = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isUploadingMedia = false;
+        this.snackBar.open('Greška pri otpremanju dodatne slike.', 'Zatvori', { duration: 3500 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  removeAdditionalImage(index: number): void {
+    const updated = this.mediaForm.controls.additionalImages.value.filter((_, idx) => idx !== index);
+    this.mediaForm.patchValue({ additionalImages: updated });
+  }
+
+  onVideoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.isUploadingMedia = true;
+    this.recipeService.uploadMedia(file).subscribe({
+      next: (res) => {
+        const fullUrl = res.url.startsWith('/uploads/')
+          ? `http://localhost:8080${res.url}`
+          : res.url;
+        this.mediaForm.patchValue({ videoUrl: fullUrl });
+        this.isUploadingMedia = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isUploadingMedia = false;
+        this.snackBar.open('Greška pri otpremanju videa.', 'Zatvori', { duration: 3500 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  onSubmit(): void {
     if (
-      this.basicForm.invalid ||
+      this.basicInfoForm.invalid ||
       this.ingredientsForm.invalid ||
       this.stepsForm.invalid ||
-      this.mediaOriginForm.invalid
+      this.isSubmitting
     ) {
+      this.basicInfoForm.markAllAsTouched();
+      this.ingredientsForm.markAllAsTouched();
+      this.stepsForm.markAllAsTouched();
       return;
     }
 
-    if (this.isEditMode && this.editingRecipeId) {
-      const dialogRef = this.dialog.open(ConfirmDialog, {
-        data: {
-          title: 'Potvrda izmene recepta',
-          message: 'Da li ste sigurni da želite da sačuvate izmene ovog recepta?',
-          confirmText: 'Sačuvaj izmene',
-          cancelText: 'Otkaži',
-        },
-      });
+    const basic = this.basicInfoForm.getRawValue();
+    const media = this.mediaForm.getRawValue();
 
-      dialogRef.afterClosed().subscribe((confirmed) => {
-        if (confirmed && this.editingRecipeId) {
-          this.saveToService(this.editingRecipeId);
-        }
-      });
-    } else {
-      this.saveToService();
-    }
-  }
+    const ingredients: RecipeIngredient[] = this.ingredientItemsArray.controls.map((ctrl) => ({
+      ingredientId: Number(ctrl.get('ingredientId')?.value),
+      quantity: (ctrl.get('quantity')?.value as number | null) ?? null,
+      unit: String(ctrl.get('unit')?.value ?? 'gram')
+    }));
 
-  private saveToService(existingId?: number): void {
-    const currentUser = this.userService.currentUserValue;
-    const rawSteps = this.stepsArray.value as StepFormValue[];
-    const payload = {
-      title: this.basicForm.value.title,
-      authorId: currentUser.id,
-      authorUsername: currentUser.username,
-      authorRegion: currentUser.region,
-      mealTypes: this.basicForm.value.mealTypes,
-      dishType: this.basicForm.value.dishType,
-      dietTypes: this.basicForm.value.dietTypes,
-      allergens: this.detectedAllergens,
-      servings: this.basicForm.value.servings,
-      totalPrepTimeMinutes: this.basicForm.value.totalPrepTimeMinutes,
-      story: this.basicForm.value.story,
-      mainImageUrl: this.mediaOriginForm.value.mainImageUrl,
-      videoUrl: this.mediaOriginForm.value.videoUrl,
-      origin: {
-        country: this.mediaOriginForm.value.country,
-        region: this.mediaOriginForm.value.region,
-        city: this.mediaOriginForm.value.city,
-      },
-      ingredients: this.ingredientsArray.value,
-      steps: rawSteps.map((s, idx) => ({
-        ...s,
-        stepNumber: idx + 1,
-      })),
+    const steps: PreparationStep[] = this.stepsArray.controls.map((ctrl, idx) => ({
+      stepOrder: idx + 1,
+      title: String(ctrl.get('title')?.value ?? '').trim(),
+      description: String(ctrl.get('description')?.value ?? '').trim(),
+      preparationType: ctrl.get('preparationType')?.value as PreparationType,
+      durationMinutes: (ctrl.get('durationMinutes')?.value as number | null) ?? null,
+      imageUrls: (ctrl.get('imageUrls')?.value as string[]) ?? []
+    }));
+
+    const payload: RecipeRequest = {
+      title: basic.title.trim(),
+      story: basic.story.trim(),
+      mealType: basic.mealType,
+      dishType: basic.dishType,
+      dietType: basic.dietType,
+      defaultPortions: Number(basic.defaultPortions),
+      totalDurationMinutes: Number(basic.totalDurationMinutes),
+      mainImageUrl: media.mainImageUrl.trim() || undefined,
+      additionalImages: media.additionalImages,
+      videoUrl: media.videoUrl.trim() || undefined,
+      country: basic.country.trim() || undefined,
+      region: basic.region.trim() || undefined,
+      city: basic.city.trim() || undefined,
+      originLatitude: basic.originLatitude,
+      originLongitude: basic.originLongitude,
+      ingredients,
+      steps
     };
 
-    if (existingId) {
-      this.recipeService.updateRecipe(existingId, payload);
-      this.router.navigate(['/recipes', existingId]);
-    } else {
-      const created = this.recipeService.createRecipe(payload);
-      this.router.navigate(['/recipes', created.id]);
-    }
+    this.isSubmitting = true;
+    const request$ =
+      this.isEditMode && this.editingRecipeId !== null
+        ? this.recipeService.updateRecipe(this.editingRecipeId, payload)
+        : this.recipeService.createRecipe(payload);
+
+    request$.subscribe({
+      next: () => {
+        this.isSubmitting = false;
+        this.snackBar.open(
+          this.isEditMode ? 'Recept je uspešno ažuriran.' : 'Recept je uspešno objavljen.',
+          'Zatvori',
+          { duration: 3500 }
+        );
+        this.router.navigate(['/profile']);
+      },
+      error: (err) => {
+        this.isSubmitting = false;
+        const msg = err?.error?.message ?? 'Greška prilikom čuvanja recepta.';
+        this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
+        this.cdr.markForCheck();
+      }
+    });
   }
 }

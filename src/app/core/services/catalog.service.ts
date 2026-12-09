@@ -2,7 +2,7 @@ import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable } from 'rxjs';
-import { Allergen, Ingredient, IngredientCategory } from '../models/ingredient.model';
+import { Allergen, Ingredient, IngredientCategory, IngredientType } from '../models/ingredient.model';
 
 export interface CatalogItem {
   id: number;
@@ -21,6 +21,7 @@ interface BackendIngredientDto {
   name: string;
   category?: IngredientCategory;
   defaultUnit?: string;
+  type?: IngredientType;
   isBranded?: boolean;
   branded?: boolean;
   brandName?: string;
@@ -116,15 +117,19 @@ export class CatalogService {
   refreshIngredientsFromBackend(): void {
     this.http.get<BackendIngredientDto[]>(`${this.API_URL}/catalogs/ingredients`).subscribe({
       next: (items) => {
-        const mapped: Ingredient[] = (items ?? []).map((ing) => ({
-          id: ing.id,
-          name: ing.name,
-          category: ing.category ?? { id: 1, name: 'ostalo' },
-          defaultUnit: ing.defaultUnit ?? 'gram',
-          isBranded: ing.isBranded ?? ing.branded ?? false,
-          brandName: ing.brandName,
-          allergens: ing.allergens ?? []
-        }));
+        const mapped: Ingredient[] = (items ?? []).map((ing) => {
+          const isBranded = ing.type === 'BRANDED' || Boolean(ing.isBranded ?? ing.branded);
+          return {
+            id: ing.id,
+            name: ing.name,
+            category: ing.category ?? { id: 1, name: 'ostalo' },
+            defaultUnit: ing.defaultUnit ?? 'gram',
+            type: isBranded ? 'BRANDED' : 'GENERIC',
+            isBranded,
+            brandName: ing.brandName,
+            allergens: ing.allergens ?? []
+          };
+        });
         this.ingredientsSubject.next(mapped);
       },
       error: (err) => console.error('Greška pri učitavanju namirnica:', err)

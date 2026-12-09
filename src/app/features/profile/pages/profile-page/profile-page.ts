@@ -1,11 +1,14 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { FormBuilder, Validators } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { combineLatest } from 'rxjs';
-import { UserService } from '../../../../core/services/user.service';
-import { RecipeService } from '../../../../core/services/recipe.service';
 import { User } from '../../../../core/models/user.model';
 import { Recipe } from '../../../../core/models/recipe.model';
+import { UserService } from '../../../../core/services/user.service';
+import { RecipeService } from '../../../../core/services/recipe.service';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 
 @Component({
   selector: 'app-profile-page',
@@ -14,49 +17,129 @@ import { Recipe } from '../../../../core/models/recipe.model';
   styleUrl: './profile-page.css'
 })
 export class ProfilePage implements OnInit {
-  private route = inject(ActivatedRoute);
-  private userService = inject(UserService);
-  private recipeService = inject(RecipeService);
-  private fb = inject(FormBuilder);
-  private cdr = inject(ChangeDetectorRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly fb = inject(FormBuilder);
+  private readonly userService = inject(UserService);
+  private readonly recipeService = inject(RecipeService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly cdr = inject(ChangeDetectorRef);
 
-  profileUser?: User;
-  userRecipes: Recipe[] = [];
+  profileUser: User | null = null;
   isOwnProfile = false;
-  editMode = false;
-  profileForm!: FormGroup;
+  isEditing = false;
+  userRecipes: Recipe[] = [];
+  isLoadingRecipes = false;
+
+  readonly editForm = this.fb.nonNullable.group({
+    region: ['', [Validators.maxLength(120)]],
+    bio: ['', [Validators.maxLength(500)]]
+  });
 
   ngOnInit(): void {
-    combineLatest([
-      this.route.paramMap,
-      this.userService.getCurrentUser(),
-      this.recipeService.getRecipes()
-    ]).subscribe(([params, currentUser, allRecipes]) => {
-      const username = params.get('username') || currentUser.username;
-      this.loadProfile(username, currentUser, allRecipes);
-      this.cdr.markForCheck();
+    combineLatest([this.route.paramMap, this.userService.getCurrentUser()]).subscribe(
+      ([params, currentUser]) => {
+        const usernameParam = params.get('username');
+        const targetUsername = usernameParam ?? currentUser.username;
+        const found = this.userService.getUserByUsername(targetUsername) ?? currentUser;
+
+        this.profileUser = found;
+        this.isOwnProfile = found.username === currentUser.username;
+        this.isEditing = false;
+
+        this.editForm.patchValue({
+          region: found.region ?? '',
+          bio: found.bio ?? ''
+        });
+
+        this.loadUserRecipes(found);
+        this.cdr.markForCheck();
+      }
+    );
+  }
+
+  private loadUserRecipes(user: User): void {
+    this.isLoadingRecipes = true;
+    this.recipeService.getUserRecipes(user.id).subscribe({
+      next: (recipes) => {
+        this.userRecipes = recipes;
+        this.isLoadingRecipes = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.userRecipes = this.recipeService.getRecipesByAuthor(user.username);
+        this.isLoadingRecipes = false;
+        this.cdr.markForCheck();
+      }
     });
   }
 
-  loadProfile(username: string, currentUser: User, allRecipes: Recipe[]): void {
-    this.profileUser = this.userService.getUserByUsername(username);
-    this.isOwnProfile = this.profileUser?.id === currentUser.id;
-    this.editMode = false;
-    this.userRecipes = allRecipes.filter(r => r.authorUsername === username);
-
-    if (this.profileUser) {
-      this.profileForm = this.fb.group({
-        profileImageUrl: [this.profileUser.profileImageUrl || '', Validators.required],
-        region: [this.profileUser.region || '', Validators.required],
-        bio: [this.profileUser.bio || '']
+  toggleEdit(): void {
+    if (!this.isOwnProfile || !this.profileUser) return;
+    this.isEditing = !this.isEditing;
+    if (this.isEditing) {
+      this.editForm.patchValue({
+        region: this.profileUser.region ?? '',
+        bio: this.profileUser.bio ?? ''
       });
     }
+    this.cdr.markForCheck();
   }
 
   saveProfile(): void {
-    if (!this.profileUser || this.profileForm.invalid) return;
-    this.userService.updateProfile(this.profileUser.id, this.profileForm.value);
-    this.editMode = false;
+    if (!this.isOwnProfile || !this.profileUser || this.editForm.invalid) return;
+    const { region, bio } = this.editForm.getRawValue();
+    this.userService.updateProfile(this.profileUser.id, { region, bio });
+    this.isEditing = false;
+    this.snackBar.open('Profil je uspješno ažuriran.', 'Zatvori', { duration: 3000 });
     this.cdr.markForCheck();
+  }
+
+  onAvatarSelected(event: Event): void {
+    if (!this.isOwnProfile || !this.profileUser) return;
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.userService.uploadAvatar(this.profileUser.username, file);
+    this.snackBar.open('Profilna slika je ažurirana.', 'Zatvori', { duration: 3000 });
+    this.cdr.markForCheck();
+  }
+
+  onCreateRecipe(): void {
+    this.router.navigate(['/recipes/new']);
+  }
+
+  onEditRecipe(recipe: Recipe): void {
+    this.router.navigate(['/recipes/edit', recipe.id]);
+  }
+
+  onDeleteRecipe(recipe: Recipe): void {
+    const dialogRef = this.dialog.open(ConfirmDialog, {
+      data: {
+        title: 'Brisanje recepta',
+        message: `Da li ste sigurni da želite da trajno obrišete recept "${recipe.title}"?`,
+        confirmLabel: 'Obriši',
+        cancelLabel: 'Otkaži'
+      }
+    });
+
+    dialogRef.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+
+      this.recipeService.deleteRecipe(recipe.id).subscribe({
+        next: () => {
+          this.userRecipes = this.userRecipes.filter((r) => r.id !== recipe.id);
+          this.snackBar.open('Recept je uspešno obrisan.', 'Zatvori', { duration: 3000 });
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          const message = err?.error?.message ?? 'Greška prilikom brisanja recepta.';
+          this.snackBar.open(message, 'Zatvori', { duration: 4000 });
+          this.cdr.markForCheck();
+        }
+      });
+    });
   }
 }

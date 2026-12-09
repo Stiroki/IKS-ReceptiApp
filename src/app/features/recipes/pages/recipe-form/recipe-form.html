@@ -1,21 +1,33 @@
-<mat-card class="form-wrapper">
-  <h1>{{ isEditMode ? 'Izmena recepta' : 'Kreiranje novog recepta' }}</h1>
+<section class="recipe-form-page">
+  <div class="form-header">
+    <h1>{{ isEditMode ? 'Izmena recepta' : 'Kreiranje novog recepta' }}</h1>
+    <button mat-button type="button" routerLink="/profile">
+      <mat-icon>arrow_back</mat-icon>
+      Nazad na profil
+    </button>
+  </div>
 
-  <mat-stepper [linear]="false" #stepper>
-    <!-- KORAK 1: Osnovni podaci -->
-    <mat-step [stepControl]="basicForm" label="1. Osnovni podaci">
-      <form [formGroup]="basicForm" class="step-form">
-        <mat-form-field appearance="outline">
-          <mat-label>Naziv recepta</mat-label>
-          <input matInput formControlName="title" />
-        </mat-form-field>
+  <mat-card class="stepper-card">
+    <mat-stepper [linear]="true" #stepper>
+      <!-- KORAK 1: Osnovni podaci i poreklo -->
+      <mat-step [stepControl]="basicInfoForm" label="1. Osnovni podaci i poreklo">
+        <form [formGroup]="basicInfoForm" class="step-grid">
+          <mat-form-field appearance="outline" class="full-span">
+            <mat-label>Naziv recepta</mat-label>
+            <input matInput formControlName="title" placeholder="npr. Domaća gibanica sa sirom" />
+            @if (basicInfoForm.controls.title.hasError('required')) {
+              <mat-error>Naziv recepta je obavezan.</mat-error>
+            }
+          </mat-form-field>
 
-        <div class="row-3">
           <mat-form-field appearance="outline">
-            <mat-label>Tipovi obroka</mat-label>
-            <mat-select formControlName="mealTypes" multiple>
-              @for (m of mealTypesList; track m) {
-                <mat-option [value]="m.name">{{ m.name }}</mat-option>
+            <mat-label>Tip obroka</mat-label>
+            <mat-select formControlName="mealType">
+              @for (item of mealTypes; track item.id) {
+                <mat-option [value]="item.name">{{ item.name }}</mat-option>
+              }
+              @if (mealTypes.length === 0) {
+                <mat-option value="ručak">ručak</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -23,229 +35,308 @@
           <mat-form-field appearance="outline">
             <mat-label>Tip jela</mat-label>
             <mat-select formControlName="dishType">
-              @for (d of dishTypesList; track d) {
-                <mat-option [value]="d.name">{{ d.name }}</mat-option>
+              @for (item of dishTypes; track item.id) {
+                <mat-option [value]="item.name">{{ item.name }}</mat-option>
+              }
+              @if (dishTypes.length === 0) {
+                <mat-option value="glavno jelo">glavno jelo</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Tipovi ishrane</mat-label>
-            <mat-select formControlName="dietTypes" multiple>
-              @for (dt of dietTypesList; track dt) {
-                <mat-option [value]="dt.name">{{ dt.name }}</mat-option>
+            <mat-label>Tip ishrane</mat-label>
+            <mat-select formControlName="dietType">
+              @for (item of dietTypes; track item.id) {
+                <mat-option [value]="item.name">{{ item.name }}</mat-option>
+              }
+              @if (dietTypes.length === 0) {
+                <mat-option value="mrsna">mrsna</mat-option>
               }
             </mat-select>
           </mat-form-field>
-        </div>
 
-        <div class="row-2">
           <mat-form-field appearance="outline">
-            <mat-label>Broj porcija (osoba)</mat-label>
-            <input matInput type="number" formControlName="servings" />
+            <mat-label>Broj porcija</mat-label>
+            <input matInput type="number" min="1" formControlName="defaultPortions" />
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Ukupno vreme pripreme (minuta)</mat-label>
-            <input matInput type="number" formControlName="totalPrepTimeMinutes" />
+            <mat-label>Ukupno vreme pripreme (min)</mat-label>
+            <input matInput type="number" min="1" formControlName="totalDurationMinutes" />
           </mat-form-field>
-        </div>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Priča o receptu (kako je nastao, porodična tradicija...)</mat-label>
-          <textarea matInput rows="3" formControlName="story"></textarea>
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Država porekla</mat-label>
+            <input matInput formControlName="country" placeholder="Srbija" />
+          </mat-form-field>
 
-        <div>
-          <button mat-flat-button color="primary" matStepperNext type="button">
-            Dalje na sastojke
-          </button>
-        </div>
-      </form>
-    </mat-step>
+          <mat-form-field appearance="outline">
+            <mat-label>Region porekla</mat-label>
+            <input matInput formControlName="region" placeholder="npr. Vojvodina" />
+          </mat-form-field>
 
-    <!-- KORAK 2: Sastojci i automatski alergeni -->
-    <mat-step [stepControl]="ingredientsForm" label="2. Sastojci i alergeni">
-      <form [formGroup]="ingredientsForm" class="step-form">
-        <div formArrayName="items">
-          @for (ctrl of ingredientsArray.controls; track ctrl; let i = $index) {
-            <div [formGroupName]="i" class="ingredient-row">
-              <mat-form-field appearance="outline" class="flex-2">
-                <mat-label>Izaberi namirnicu iz baze</mat-label>
-                <mat-select formControlName="ingredient">
-                  @for (ing of availableIngredients; track ing) {
-                    <mat-option [value]="ing">
-                      <span [class.branded-text]="ing.isBranded">
-                        {{ ing.name }} {{ ing.isBranded ? '(' + ing.brandName + ')' : '' }}
-                      </span>
-                    </mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Grad / Mesto</mat-label>
+            <input matInput formControlName="city" placeholder="npr. Novi Sad" />
+          </mat-form-field>
 
-              <mat-form-field appearance="outline">
-                <mat-label>Količina (opciono za "po ukusu")</mat-label>
-                <input matInput type="number" formControlName="amount" />
-              </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Geografska širina (Latitude)</mat-label>
+            <input matInput type="number" step="0.0001" formControlName="originLatitude" />
+          </mat-form-field>
 
-              <mat-form-field appearance="outline">
-                <mat-label>Merna jedinica</mat-label>
-                <input matInput formControlName="unit" />
-              </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Geografska dužina (Longitude)</mat-label>
+            <input matInput type="number" step="0.0001" formControlName="originLongitude" />
+          </mat-form-field>
 
-              <button
-                mat-stroked-button
-                color="warn"
-                type="button"
-                (click)="removeIngredientRow(i)"
-              >
-                Ukloni
-              </button>
-            </div>
-          }
-        </div>
+          <mat-form-field appearance="outline" class="full-span">
+            <mat-label>Priča iza recepta</mat-label>
+            <textarea matInput rows="3" formControlName="story"></textarea>
+          </mat-form-field>
 
-        <button mat-stroked-button color="primary" type="button" (click)="addIngredientRow()">
-          + Dodaj sastojak
-        </button>
+          <div class="step-actions full-span">
+            <button mat-flat-button color="primary" matStepperNext type="button">
+              Dalje: Sastojci
+            </button>
+          </div>
+        </form>
+      </mat-step>
 
-        <div class="allergens-box">
-          <h4>Automatski detektovani alergeni na osnovu izabranih namirnica:</h4>
-          @if (detectedAllergens.length > 0) {
-            <mat-chip-set>
-              @for (a of detectedAllergens; track a) {
-                <mat-chip color="warn" highlighted>{{ a.name }}</mat-chip>
-              }
-            </mat-chip-set>
-          } @else {
-            <p>Nema detektovanih alergena.</p>
-          }
-        </div>
+      <!-- KORAK 2: Sastojci i automatski alergeni -->
+      <mat-step [stepControl]="ingredientsForm" label="2. Sastojci i alergeni">
+        <form [formGroup]="ingredientsForm" class="step-section">
+          <div class="allergens-box">
+            <span class="allergens-label">Automatski detektovani alergeni:</span>
+            @if (detectedAllergens.length > 0) {
+              <mat-chip-set>
+                @for (allergen of detectedAllergens; track allergen.id) {
+                  <mat-chip color="warn" highlighted>{{ allergen.name }}</mat-chip>
+                }
+              </mat-chip-set>
+            } @else {
+              <span class="muted-text">Nema alergena za izabrane sastojke.</span>
+            }
+          </div>
 
-        <div class="stepper-nav">
-          <button mat-button matStepperPrevious type="button">Nazad</button>
-          <button mat-flat-button color="primary" matStepperNext type="button">
-            Dalje na korake pripreme
-          </button>
-        </div>
-      </form>
-    </mat-step>
-
-    <!-- KORAK 3: Koraci pripreme (Stavka 3.1) -->
-    <mat-step [stepControl]="stepsForm" label="3. Koraci pripreme">
-      <form [formGroup]="stepsForm" class="step-form">
-        <div formArrayName="steps">
-          @for (stepCtrl of stepsArray.controls; track stepCtrl; let i = $index) {
-            <mat-card [formGroupName]="i" class="step-card">
-              <h4>Korak {{ i + 1 }}</h4>
-              <div class="row-2">
-                <mat-form-field appearance="outline">
-                  <mat-label>Naslov koraka</mat-label>
-                  <input matInput formControlName="title" placeholder="npr. Priprema testa" />
-                </mat-form-field>
-
-                <mat-form-field appearance="outline">
-                  <mat-label>Tip pripreme</mat-label>
-                  <mat-select formControlName="preparationType">
-                    @for (pt of preparationTypes; track pt) {
-                      <mat-option [value]="pt.value">{{ pt.label }}</mat-option>
+          <div formArrayName="items" class="dynamic-list">
+            @for (row of ingredientItemsArray.controls; track row; let i = $index) {
+              <div [formGroupName]="i" class="ingredient-row">
+                <mat-form-field appearance="outline" class="ingredient-select">
+                  <mat-label>Namirnica</mat-label>
+                  <mat-select formControlName="ingredientId">
+                    @for (ing of availableIngredients; track ing.id) {
+                      <mat-option [value]="ing.id">
+                        <span [class.branded-ingredient]="ing.type === 'BRANDED' || ing.isBranded">
+                          {{ ing.name }}
+                          @if (ing.brandName || ing.brand) {
+                            ({{ ing.brandName || ing.brand }})
+                          }
+                        </span>
+                      </mat-option>
                     }
                   </mat-select>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
-                  <mat-label>
-                    Trajanje u minutima ({{
-                      stepCtrl.get('preparationType')?.value === 'BEZ_TERMICKE_OBRADE' ||
-                      stepCtrl.get('preparationType')?.value === 'OSTALO'
-                        ? 'Opciono'
-                        : 'Obavezno *'
-                    }})
-                  </mat-label>
-                  <input matInput type="number" formControlName="durationMinutes" />
-                  @if (stepCtrl.get('durationMinutes')?.hasError('required')) {
-                    <mat-error> Trajanje je obavezno za izabrani tip termičke obrade! </mat-error>
-                  }
+                <mat-form-field appearance="outline" class="quantity-field">
+                  <mat-label>Količina (opciono)</mat-label>
+                  <input matInput type="number" step="0.1" formControlName="quantity" placeholder="npr. 250" />
                 </mat-form-field>
+
+                <mat-form-field appearance="outline" class="unit-field">
+                  <mat-label>Merna jedinica</mat-label>
+                  <mat-select formControlName="unit">
+                    @for (u of units; track u) {
+                      <mat-option [value]="u">{{ u }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <button
+                  mat-icon-button
+                  color="warn"
+                  type="button"
+                  [disabled]="ingredientItemsArray.length <= 1"
+                  (click)="removeIngredientRow(i)"
+                  aria-label="Ukloni sastojak"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
               </div>
+            }
+          </div>
 
-              <mat-form-field appearance="outline">
-                <mat-label>Tekstualno objašnjenje koraka</mat-label>
-                <textarea matInput rows="2" formControlName="description"></textarea>
+          <button mat-stroked-button color="primary" type="button" (click)="addIngredientRow()">
+            <mat-icon>add</mat-icon>
+            Dodaj sastojak
+          </button>
+
+          <div class="step-actions">
+            <button mat-button matStepperPrevious type="button">Nazad</button>
+            <button mat-flat-button color="primary" matStepperNext type="button">
+              Dalje: Koraci pripreme
+            </button>
+          </div>
+        </form>
+      </mat-step>
+
+      <!-- KORAK 3: Koraci pripreme -->
+      <mat-step [stepControl]="stepsForm" label="3. Koraci pripreme">
+        <form [formGroup]="stepsForm" class="step-section">
+          <div formArrayName="steps" class="dynamic-list">
+            @for (stepCtrl of stepsArray.controls; track stepCtrl; let i = $index) {
+              <mat-card [formGroupName]="i" class="step-item-card">
+                <div class="step-card-header">
+                  <strong>Korak {{ i + 1 }}</strong>
+                  <button
+                    mat-icon-button
+                    color="warn"
+                    type="button"
+                    [disabled]="stepsArray.length <= 1"
+                    (click)="removeStepRow(i)"
+                    aria-label="Ukloni korak"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+
+                <div class="step-card-grid">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Naslov koraka</mat-label>
+                    <input matInput formControlName="title" placeholder="npr. Priprema fila" />
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline">
+                    <mat-label>Tip termičke obrade</mat-label>
+                    <mat-select formControlName="preparationType">
+                      @for (pt of preparationTypes; track pt) {
+                        <mat-option [value]="pt">{{ preparationTypeLabels[pt] }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline">
+                    <mat-label>
+                      Trajanje u minutima {{ isStepDurationRequired(stepCtrl) ? '*' : '(opciono)' }}
+                    </mat-label>
+                    <input matInput type="number" min="1" formControlName="durationMinutes" />
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline" class="full-span">
+                    <mat-label>Opis koraka</mat-label>
+                    <textarea matInput rows="2" formControlName="description"></textarea>
+                  </mat-form-field>
+                </div>
+
+                @if (stepCtrl.hasError('durationRequiredForThermalStep')) {
+                  <p class="validation-hint">
+                    Trajanje u minutima je obavezno za izabrani tip termičke obrade.
+                  </p>
+                }
+              </mat-card>
+            }
+          </div>
+
+          <button mat-stroked-button color="primary" type="button" (click)="addStepRow()">
+            <mat-icon>add</mat-icon>
+            Dodaj korak pripreme
+          </button>
+
+          <div class="step-actions">
+            <button mat-button matStepperPrevious type="button">Nazad</button>
+            <button mat-flat-button color="primary" matStepperNext type="button">
+              Dalje: Mediji
+            </button>
+          </div>
+        </form>
+      </mat-step>
+
+      <!-- KORAK 4: Mediji (fotografije i video) -->
+      <mat-step [stepControl]="mediaForm" label="4. Mediji (slike i video)">
+        <form [formGroup]="mediaForm" class="step-section">
+          <div class="media-block">
+            <h3>Glavna fotografija recepta</h3>
+            <div class="media-controls">
+              <mat-form-field appearance="outline" class="media-url-input">
+                <mat-label>URL glavne slike</mat-label>
+                <input matInput formControlName="mainImageUrl" placeholder="https://..." />
               </mat-form-field>
 
-              <mat-form-field appearance="outline">
-                <mat-label>URL fotografije koraka (opciono)</mat-label>
-                <input matInput formControlName="imageUrl" />
+              <label class="file-upload-btn">
+                <mat-icon>upload</mat-icon>
+                <span>Otpremi sliku</span>
+                <input type="file" accept="image/*" hidden (change)="onMainImageSelected($event)" />
+              </label>
+            </div>
+
+            @if (mediaForm.controls.mainImageUrl.value) {
+              <img
+                [src]="mediaForm.controls.mainImageUrl.value"
+                alt="Pregled glavne slike"
+                class="preview-image"
+              />
+            }
+          </div>
+
+          <div class="media-block">
+            <h3>Dodatne fotografije</h3>
+            <label class="file-upload-btn">
+              <mat-icon>add_photo_alternate</mat-icon>
+              <span>Dodaj fotografiju</span>
+              <input type="file" accept="image/*" hidden (change)="onAdditionalImageSelected($event)" />
+            </label>
+
+            @if (mediaForm.controls.additionalImages.value.length > 0) {
+              <div class="additional-images-grid">
+                @for (imgUrl of mediaForm.controls.additionalImages.value; track $index; let i =$index) {
+                  <div class="thumb-item">
+                    <img [src]="imgUrl" alt="Dodatna slika" />
+                    <button
+                      mat-icon-button
+                      color="warn"
+                      type="button"
+                      (click)="removeAdditionalImage(i)"
+                      aria-label="Ukloni sliku"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="media-block">
+            <h3>Video uputstvo (opciono)</h3>
+            <div class="media-controls">
+              <mat-form-field appearance="outline" class="media-url-input">
+                <mat-label>URL video zapisa</mat-label>
+                <input matInput formControlName="videoUrl" placeholder="https://..." />
               </mat-form-field>
 
-              <button mat-stroked-button color="warn" type="button" (click)="removeStepRow(i)">
-                Obriši korak
-              </button>
-            </mat-card>
-          }
-        </div>
+              <label class="file-upload-btn">
+                <mat-icon>videocam</mat-icon>
+                <span>Otpremi video</span>
+                <input type="file" accept="video/*" hidden (change)="onVideoSelected($event)" />
+              </label>
+            </div>
+          </div>
 
-        <button mat-stroked-button color="primary" type="button" (click)="addStepRow()">
-          + Dodaj sledeći korak
-        </button>
-
-        <div class="stepper-nav">
-          <button mat-button matStepperPrevious type="button">Nazad</button>
-          <button mat-flat-button color="primary" matStepperNext type="button">
-            Dalje na medije i poreklo
-          </button>
-        </div>
-      </form>
-    </mat-step>
-
-    <!-- KORAK 4: Mediji (Drag & Drop) i Poreklo -->
-    <mat-step [stepControl]="mediaOriginForm" label="4. Mediji i poreklo">
-      <form [formGroup]="mediaOriginForm" class="step-form">
-        <div
-          class="drop-zone"
-          tabindex="0"
-          (dragover)="$event.preventDefault()"
-          (drop)="onFileDropped($event)"
-          (click)="fileInput.click()"
-          (keydown.enter)="fileInput.click()"
-        >
-          <p>Prevucite fotografiju jela ovde (Drag & Drop) ili kliknite za odabir fajla</p>
-          <input #fileInput type="file" accept="image/*" hidden (change)="onFileSelected($event)" />
-        </div>
-
-        <mat-form-field appearance="outline">
-          <mat-label>Ili unesite URL glavne fotografije</mat-label>
-          <input matInput formControlName="mainImageUrl" />
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
-          <mat-label>Video pripreme (URL opciono)</mat-label>
-          <input matInput formControlName="videoUrl" />
-        </mat-form-field>
-
-        <div class="row-3">
-          <mat-form-field appearance="outline">
-            <mat-label>Država porekla</mat-label>
-            <input matInput formControlName="country" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Region porekla</mat-label>
-            <input matInput formControlName="region" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Grad porekla</mat-label>
-            <input matInput formControlName="city" />
-          </mat-form-field>
-        </div>
-
-        <div class="stepper-nav">
-          <button mat-button matStepperPrevious type="button">Nazad</button>
-          <button mat-flat-button color="accent" type="button" (click)="submitRecipe()">
-            {{ isEditMode ? 'Sačuvaj izmene recepta' : 'Objavi recept' }}
-          </button>
-        </div>
-      </form>
-    </mat-step>
-  </mat-stepper>
-</mat-card>
+          <div class="step-actions">
+            <button mat-button matStepperPrevious type="button">Nazad</button>
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="isSubmitting || isUploadingMedia"
+              (click)="onSubmit()"
+            >
+              {{ isSubmitting ? 'Čuvanje...' : (isEditMode ? 'Sačuvaj izmene recepta' : 'Objavi recept') }}
+            </button>
+          </div>
+        </form>
+      </mat-step>
+    </mat-stepper>
+  </mat-card>
+</section>

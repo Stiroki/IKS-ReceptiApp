@@ -39,8 +39,6 @@
               {{ editMode ? 'Otkaži izmenu' : 'Izmeni profil' }}
             </button>
           </div>
-        }
-      </div>
 
       @if (editMode && isOwnProfile) {
         <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="edit-profile-form">
