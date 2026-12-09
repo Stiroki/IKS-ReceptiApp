@@ -1,0 +1,84 @@
+<section class="my-reports-page">
+  <div class="page-header">
+    <div>
+      <h1>Moje prijave sadržaja</h1>
+      <p class="subtitle">Pregled podnetih prijava i statusa moderatorske obrade</p>
+    </div>
+    <button mat-stroked-button color="primary" type="button" (click)="loadReports()">
+      <mat-icon>refresh</mat-icon>
+      Osveži
+    </button>
+  </div>
+
+  <mat-card class="reports-card">
+    @if (!isLoading && reports.length === 0) {
+      <p class="empty-message">
+        Trenutno nemate podnetih prijava.
+      </p>
+    }
+
+    @if (reports.length > 0) {
+      <div class="table-wrapper">
+        <table mat-table [dataSource]="reports" class="reports-table">
+          <ng-container matColumnDef="id">
+            <th mat-header-cell *matHeaderCellDef>ID</th>
+            <td mat-cell *matCellDef="let r">#{{ r.id }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="targetType">
+            <th mat-header-cell *matHeaderCellDef>Sadržaj</th>
+            <td mat-cell *matCellDef="let r">
+              {{ getTargetLabel(r.targetType) }} (ID: {{ r.targetId }})
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="reason">
+            <th mat-header-cell *matHeaderCellDef>Razlog prijave</th>
+            <td mat-cell *matCellDef="let r">{{ r.reason }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let r">
+              <span class="status-badge" [ngClass]="'status-' + r.status.toLowerCase()">
+                {{ getStatusLabel(r.status) }}
+              </span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="rejectionReason">
+            <th mat-header-cell *matHeaderCellDef>Obrazloženje odbijanja</th>
+            <td mat-cell *matCellDef="let r">
+              {{ r.rejectionReason || '—' }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="createdAt">
+            <th mat-header-cell *matHeaderCellDef>Datum</th>
+            <td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'dd.MM.yyyy. HH:mm' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef>Akcije</th>
+            <td mat-cell *matCellDef="let r">
+              @if (r.status === 'NOVA') {
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  [disabled]="withdrawingId === r.id"
+                  (click)="onWithdraw(r)"
+                >
+                  {{ withdrawingId === r.id ? 'Povlačenje...' : 'Povuci prijavu' }}
+                </button>
+              }
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        </table>
+      </div>
+    }
+  </mat-card>
+</section>

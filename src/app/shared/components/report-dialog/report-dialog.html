@@ -1,0 +1,48 @@
+<h2 mat-dialog-title>Prijavi {{ targetTypeLabel }}</h2>
+
+<mat-dialog-content class="report-dialog-content">
+  @if (data.targetTitle) {
+    <p class="target-info">
+      Sadržaj: <strong>{{ data.targetTitle }}</strong>
+    </p>
+  }
+
+  <form [formGroup]="reportForm" (ngSubmit)="onSubmit()">
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Razlog prijave</mat-label>
+      <textarea
+        matInput
+        rows="4"
+        formControlName="reason"
+        placeholder="Opišite zašto smatrate da je ovaj sadržaj neprikladan..."
+      ></textarea>
+      @if (reportForm.controls.reason.hasError('required')) {
+        <mat-error>Razlog prijave je obavezan.</mat-error>
+      }
+      @if (reportForm.controls.reason.hasError('minlength')) {
+        <mat-error>Unesite najmanje 5 karaktera.</mat-error>
+      }
+    </mat-form-field>
+
+    @if (errorMessage) {
+      <div class="error-banner">
+        {{ errorMessage }}
+      </div>
+    }
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [disabled]="isSubmitting" (click)="onCancel()">
+    Otkaži
+  </button>
+  <button
+    mat-flat-button
+    color="warn"
+    type="button"
+    [disabled]="reportForm.invalid || isSubmitting"
+    (click)="onSubmit()"
+  >
+    {{ isSubmitting ? 'Slanje...' : 'Pošalji prijavu' }}
+  </button>
+</mat-dialog-actions>
