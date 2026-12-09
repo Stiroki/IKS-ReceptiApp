@@ -1,77 +1,130 @@
-@if (recipe) {
-  <mat-card class="detail-card">
-    <div class="header-bar">
-      <div>
-        <h1>{{ recipe.title }}</h1>
-        <p>
-          Autor:
-          <a [routerLink]="['/profile', recipe.authorUsername]">@{{ recipe.authorUsername }}</a> |
-          Poreklo: {{ recipe.origin?.city }}, {{ recipe.origin?.region }},
-          {{ recipe.origin?.country }}
-        </p>
-      </div>
-      @if (isOwner) {
-        <div class="owner-btns">
-          <button mat-stroked-button color="primary" [routerLink]="['/recipes', recipe.id, 'edit']">
-            Izmeni recept
+@if (recipe; as r) {
+  <section class="recipe-detail-page">
+    <div class="top-bar">
+      <button mat-button type="button" routerLink="/">
+        <mat-icon>arrow_back</mat-icon>
+        Nazad na početnu
+      </button>
+
+      <div class="action-buttons">
+        @if (isOwner) {
+          <button mat-stroked-button color="primary" type="button" (click)="editRecipe()">
+            <mat-icon>edit</mat-icon>
+            Izmeni
           </button>
-          <button mat-flat-button color="warn" (click)="deleteRecipe()">Obriši recept</button>
-        </div>
-      }
+          <button mat-stroked-button color="warn" type="button" (click)="deleteRecipe()">
+            <mat-icon>delete</mat-icon>
+            Obriši
+          </button>
+        }
+        <button mat-stroked-button color="warn" type="button" (click)="reportRecipe()">
+          <mat-icon>flag</mat-icon>
+          Prijavi recept
+        </button>
+      </div>
     </div>
 
-    <img [src]="recipe.mainImageUrl" [alt]="recipe.title" class="hero-img" />
+    <mat-card class="recipe-hero-card">
+      <img [src]="r.mainImageUrl" [alt]="r.title" class="hero-image" />
 
-    @if (recipe.story) {
-      <p class="story-box">
-        📖 <em>"{{ recipe.story }}"</em>
-      </p>
-    }
+      <div class="hero-body">
+        <div class="badges-row">
+          <span class="tag-pill">{{ r.mealType }}</span>
+          <span class="tag-pill">{{ r.dishType }}</span>
+          <span class="tag-pill">{{ r.dietType }}</span>
+        </div>
 
-    @if (recipe.allergens.length > 0) {
-      <div class="allergens-bar">
-        <strong>Prisutni alergeni:</strong>
-        <mat-chip-set>
-          @for (a of recipe.allergens; track a) {
-            <mat-chip color="warn" highlighted>{{ a.name }}</mat-chip>
+        <h1>{{ r.title }}</h1>
+
+        <p class="author-line">
+          Autor:
+          <a [routerLink]="['/profile', r.authorUsername]">{{ r.authorUsername }}</a>
+          @if (formatOrigin(r); as originText) {
+            <span> · Poreklo: {{ originText }}</span>
           }
-        </mat-chip-set>
-      </div>
-    }
+        </p>
 
-    <div class="two-col">
-      <section>
-        <h2>Sastojci (za {{ recipe.servings }} osobe)</h2>
-        <ul>
-          @for (item of recipe.ingredients; track item) {
+        @if (r.story) {
+          <p class="story-text">{{ r.story }}</p>
+        }
+
+        <div class="meta-stats">
+          <span><mat-icon>schedule</mat-icon> {{ r.totalDurationMinutes }} min</span>
+          <span><mat-icon>restaurant</mat-icon> {{ r.defaultPortions }} porcija</span>
+          <span><mat-icon>star</mat-icon> {{ r.averageRating | number: '1.1-1' }} ({{ r.ratingsCount }})</span>
+        </div>
+
+        @if (r.allergens && r.allergens.length > 0) {
+          <div class="allergens-row">
+            <strong>Alergeni:</strong>
+            <mat-chip-set>
+              @for (allergen of r.allergens; track allergen.id) {
+                <mat-chip color="warn" highlighted>{{ allergen.name }}</mat-chip>
+              }
+            </mat-chip-set>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    <div class="content-columns">
+      <mat-card class="ingredients-card">
+        <h2>Sastojci</h2>
+        <ul class="ingredients-list">
+          @for (item of r.ingredients; track $index) {
             <li>
-              <span [class.branded-ingredient]="item.ingredient.isBranded">
+              <span [class.branded-text]="item.ingredient.type === 'BRANDED' || item.ingredient.isBranded">
                 {{ item.ingredient.name }}
-                @if (item.ingredient.isBranded) {
-                  <small>[Brend: {{ item.ingredient.brandName }}]</small>
-                }</span
-              >:
-              <strong>{{ item.amount ? item.amount + ' ' + item.unit : item.unit }}</strong>
+                @if (item.ingredient.brandName || item.ingredient.brand) {
+                  ({{ item.ingredient.brandName || item.ingredient.brand }})
+                }
+              </span>
+              <span class="amount-text">
+                {{ item.amount ? item.amount + ' ' + item.unit : item.unit }}
+              </span>
             </li>
           }
         </ul>
-      </section>
+      </mat-card>
 
-      <section>
-        <h2>Koraci pripreme ({{ recipe.totalPrepTimeMinutes }} min ukupno)</h2>
-        @for (s of recipe.steps; track s) {
-          <div class="step-box">
-            <h4>Korak {{ s.stepNumber }} – {{ s.title }} ({{ s.preparationType }})</h4>
-            <p>{{ s.description }}</p>
-            @if (s.imageUrl) {
-              <img [src]="s.imageUrl" [alt]="s.title" class="step-img" />
-            }
-            @if (s.durationMinutes) {
-              <small>⏱ Trajanje: {{ s.durationMinutes }} min</small>
+      <mat-card class="steps-card">
+        <h2>Koraci pripreme</h2>
+        @if (r.steps && r.steps.length > 0) {
+          <div class="steps-list">
+            @for (step of r.steps; track step.stepOrder) {
+              <div class="step-item">
+                <div class="step-header">
+                  <strong>{{ step.stepOrder }}. {{ step.title }}</strong>
+                  <span class="step-meta">
+                    {{ getPreparationTypeLabel(step.preparationType) }}
+                    @if (step.durationMinutes) {
+                      · {{ step.durationMinutes }} min
+                    }
+                  </span>
+                </div>
+                <p>{{ step.description }}</p>
+              </div>
             }
           </div>
+        } @else {
+          <p class="muted-text">Nema unetih koraka pripreme.</p>
         }
-      </section>
+      </mat-card>
     </div>
-  </mat-card>
+
+    @if (r.additionalImages && r.additionalImages.length > 0) {
+      <mat-card class="gallery-card">
+        <h2>Dodatne fotografije</h2>
+        <div class="gallery-grid">
+          @for (imgUrl of r.additionalImages; track $index) {
+            <img [src]="imgUrl" [alt]="r.title" />
+          }
+        </div>
+      </mat-card>
+    }
+  </section>
+} @else if (!isLoading) {
+  <section class="recipe-detail-page">
+    <p class="muted-text">Recept nije pronađen.</p>
+  </section>
 }

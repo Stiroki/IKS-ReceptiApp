@@ -1,9 +1,18 @@
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { BehaviorSubject, Observable, forkJoin, map } from 'rxjs';
-import { Recipe } from '../models/recipe.model';
+import { BehaviorSubject, Observable, forkJoin, map, tap } from 'rxjs';
+import { PreparationStep, Recipe, RecipeOrigin, RecipeRequest } from '../models/recipe.model';
+import {
+  Allergen,
+  Ingredient,
+  IngredientCategory,
+  IngredientType,
+  RecipeIngredient,
+  RecipeIngredientItem
+} from '../models/ingredient.model';
 import { UserService } from './user.service';
+import { CatalogItem, CatalogService } from './catalog.service';
 
 export interface PantryRecipeMatch {
   recipe: Recipe;
@@ -12,13 +21,79 @@ export interface PantryRecipeMatch {
   canPrepareImmediately: boolean;
 }
 
+interface BackendRecipeIngredientDto {
+  id?: number;
+  ingredient?: {
+    id?: number;
+    name?: string;
+    category?: IngredientCategory;
+    defaultUnit?: string;
+    type?: IngredientType;
+    isBranded?: boolean;
+    branded?: boolean;
+    brandName?: string;
+    allergens?: Allergen[];
+  };
+  ingredientId?: number;
+  ingredientName?: string;
+  categoryName?: string;
+  ingredientType?: IngredientType;
+  brandName?: string;
+  allergens?: string[];
+  quantity?: number | null;
+  amount?: number | null;
+  unit?: string;
+}
+
+interface BackendRecipeDto {
+  id: number;
+  title?: string;
+  story?: string;
+  mealType?: string;
+  mealTypes?: string[];
+  dishType?: string;
+  dietType?: string;
+  dietTypes?: string[];
+  defaultPortions?: number;
+  servings?: number;
+  totalDurationMinutes?: number;
+  totalPrepTimeMinutes?: number;
+  mainImageUrl?: string;
+  additionalImages?: string[];
+  videoUrl?: string;
+  country?: string;
+  region?: string;
+  city?: string;
+  originLatitude?: number;
+  originLongitude?: number;
+  origin?: RecipeOrigin;
+  authorId?: number;
+  authorUsername?: string;
+  author?: { id?: number; username?: string };
+  authorRegion?: string;
+  averageRating?: number;
+  ratingsCount?: number;
+  createdAt?: string;
+  allergens?: Allergen[];
+  ingredients?: BackendRecipeIngredientDto[];
+  steps?: PreparationStep[];
+}
+
+interface BackendPantryMatchDto {
+  recipe?: BackendRecipeDto;
+  missingIngredientsCount?: number;
+  missingIngredientNames?: string[];
+}
+
 @Injectable({
-  providedIn: 'root',
+  providedIn: 'root'
 })
 export class RecipeService {
   private readonly API_URL = 'http://localhost:8080/api';
+  private readonly BACKEND_ORIGIN = 'http://localhost:8080';
   private readonly http = inject(HttpClient);
   private readonly userService = inject(UserService);
+  private readonly catalogService = inject(CatalogService);
 
   private readonly STORAGE_KEY = 'kt1_recipes';
   private readonly PANTRY_KEY = 'kt1_user_pantry_ids';
@@ -38,7 +113,7 @@ export class RecipeService {
   private loadCachedRecipes(): Recipe[] {
     if (!this.isBrowser) return [];
     const saved = window.localStorage.getItem(this.STORAGE_KEY);
-    return saved ? JSON.parse(saved) : [];
+    return saved ? (JSON.parse(saved) as Recipe[]) : [];
   }
 
   private saveRecipes(recipes: Recipe[]): void {
@@ -48,49 +123,240 @@ export class RecipeService {
     this.recipesSubject.next(recipes);
   }
 
-  private mapBackendRecipe(dto: any): Recipe {
-    return {
-      id: dto.id,
-      title: dto.title ?? 'Recept',
-      authorId: dto.authorId ?? 1,
-      authorUsername: dto.authorUsername ?? 'milana_chef',
-      authorRegion: dto.authorRegion ?? '',
-      mealTypes: Array.isArray(dto.mealTypes) ? dto.mealTypes : ['ručak'],
-      dishType: dto.dishType ?? 'glavno jelo',
-      dietTypes: Array.isArray(dto.dietTypes) ? dto.dietTypes : [],
-      allergens: Array.isArray(dto.allergens) ? dto.allergens : [],
-      servings: dto.servings ?? 2,
-      totalPrepTimeMinutes: dto.totalPrepTimeMinutes ?? 30,
-      mainImageUrl: dto.mainImageUrl ?? 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600',
-      videoUrl: dto.videoUrl,
-      ingredients: Array.isArray(dto.ingredients)
-        ? dto.ingredients.map((item: any) => ({
+  private resolveMediaUrl(url?: string): string {
+    if (!url) {
+      return 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600';
+    }
+    if (url.startsWith('/uploads/')) {
+      return `${this.BACKEND_ORIGIN}${url}`;
+    }
+    return url;
+  }
+
+  private extractAllergens(items: RecipeIngredientItem[]): Allergen[] {
+    const byId = new Map<number, Allergen>();
+    for (const item of items) {
+      for (const allergen of item.ingredient.allergens ?? []) {
+        byId.set(allergen.id, allergen);
+      }
+    }
+    return Array.from(byId.values());
+  }
+
+  private mapBackendRecipe(dto: BackendRecipeDto): Recipe {
+    const ingredientItems: RecipeIngredientItem[] = Array.isArray(dto.ingredients)
+      ? dto.ingredients.map((item) => {
+        const isBranded =
+          item.ingredient?.type === 'BRANDED' ||
+          item.ingredientType === 'BRANDED' ||
+          Boolean(item.ingredient?.isBranded ?? item.ingredient?.branded);
+        const brand = item.ingredient?.brandName ?? item.brandName;
+        const mappedAllergens: Allergen[] = Array.isArray(item.ingredient?.allergens)
+          ? item.ingredient.allergens
+          : (item.allergens ?? []).map((name, idx) => ({ id: idx + 1, name }));
+
+        return {
           ingredient: {
             id: item.ingredient?.id ?? item.ingredientId ?? 0,
             name: item.ingredient?.name ?? item.ingredientName ?? 'Sastojak',
-            category: item.ingredient?.category ?? { id: 1, name: 'ostalo' },
+            category: item.ingredient?.category ?? { id: 1, name: item.categoryName ?? 'ostalo' },
             defaultUnit: item.ingredient?.defaultUnit ?? item.unit ?? 'gram',
-            isBranded: item.ingredient?.isBranded ?? item.ingredient?.branded ?? false,
-            brandName: item.ingredient?.brandName,
-            allergens: item.ingredient?.allergens ?? []
+            type: isBranded ? 'BRANDED' : 'GENERIC',
+            brand,
+            isBranded,
+            brandName: brand,
+            allergens: mappedAllergens
           },
-          amount: item.amount,
+          amount: item.quantity ?? item.amount ?? undefined,
           unit: item.unit ?? 'gram'
+        };
+      })
+      : [];
+
+    const recipeIngredients: RecipeIngredient[] = Array.isArray(dto.ingredients)
+      ? dto.ingredients.map((item) => ({
+        id: item.id,
+        ingredientId: item.ingredient?.id ?? item.ingredientId ?? 0,
+        ingredientName: item.ingredient?.name ?? item.ingredientName ?? 'Sastojak',
+        categoryName: item.ingredient?.category?.name ?? item.categoryName,
+        ingredientType:
+          item.ingredient?.type ??
+          item.ingredientType ??
+          (item.ingredient?.branded || item.ingredient?.isBranded ? 'BRANDED' : 'GENERIC'),
+        brandName: item.ingredient?.brandName ?? item.brandName,
+        allergens: Array.isArray(item.ingredient?.allergens)
+          ? item.ingredient.allergens.map((a) => a.name)
+          : (item.allergens ?? []),
+        quantity: item.quantity ?? item.amount ?? null,
+        unit: item.unit ?? 'gram'
+      }))
+      : [];
+
+    const allergens =
+      Array.isArray(dto.allergens) && dto.allergens.length > 0
+        ? dto.allergens
+        : this.extractAllergens(ingredientItems);
+
+    const steps: PreparationStep[] = Array.isArray(dto.steps)
+      ? [...dto.steps]
+        .sort((a, b) => (a.stepOrder ?? a.stepNumber ?? 1) - (b.stepOrder ?? b.stepNumber ?? 1))
+        .map((s, idx) => ({
+          id: s.id,
+          stepOrder: s.stepOrder ?? s.stepNumber ?? idx + 1,
+          stepNumber: s.stepOrder ?? s.stepNumber ?? idx + 1,
+          title: s.title,
+          description: s.description,
+          imageUrls: (s.imageUrls ?? []).map((u) => this.resolveMediaUrl(u)),
+          preparationType: s.preparationType,
+          durationMinutes: s.durationMinutes ?? null
         }))
-        : [],
-      steps: Array.isArray(dto.steps) ? dto.steps : [],
-      origin: dto.origin ?? (dto.authorRegion ? { country: 'Srbija', region: dto.authorRegion } : undefined),
+      : [];
+
+    const portions = dto.defaultPortions ?? dto.servings ?? 2;
+    const duration = dto.totalDurationMinutes ?? dto.totalPrepTimeMinutes ?? 30;
+    const mealType = dto.mealType ?? dto.mealTypes?.[0] ?? 'ručak';
+    const dietType = dto.dietType ?? dto.dietTypes?.[0] ?? 'mrsna';
+
+    return {
+      id: dto.id,
+      title: dto.title ?? 'Recept',
       story: dto.story ?? '',
+      mealType,
+      mealTypes: Array.isArray(dto.mealTypes) && dto.mealTypes.length > 0 ? dto.mealTypes : [mealType],
+      dishType: dto.dishType ?? 'glavno jelo',
+      dietType,
+      dietTypes: Array.isArray(dto.dietTypes) && dto.dietTypes.length > 0 ? dto.dietTypes : [dietType],
+      defaultPortions: portions,
+      servings: portions,
+      totalDurationMinutes: duration,
+      totalPrepTimeMinutes: duration,
+      mainImageUrl: this.resolveMediaUrl(dto.mainImageUrl),
+      additionalImages: (dto.additionalImages ?? []).map((img) => this.resolveMediaUrl(img)),
+      videoUrl: dto.videoUrl ? this.resolveMediaUrl(dto.videoUrl) : undefined,
+      country: dto.country ?? dto.origin?.country,
+      region: dto.region ?? dto.origin?.region,
+      city: dto.city ?? dto.origin?.city,
+      originLatitude: dto.originLatitude ?? dto.origin?.latitude,
+      originLongitude: dto.originLongitude ?? dto.origin?.longitude,
+      origin:
+        dto.origin ??
+        (dto.country || dto.region || dto.city
+          ? {
+            country: dto.country,
+            region: dto.region,
+            city: dto.city,
+            latitude: dto.originLatitude,
+            longitude: dto.originLongitude
+          }
+          : undefined),
+      authorId: dto.authorId ?? dto.author?.id ?? 1,
+      authorUsername: dto.authorUsername ?? dto.author?.username ?? 'milana_chef',
+      authorRegion: dto.authorRegion ?? '',
       averageRating: dto.averageRating ?? 0,
       ratingsCount: dto.ratingsCount ?? 0,
-      createdAt: dto.createdAt ?? new Date().toISOString()
+      createdAt: dto.createdAt ?? new Date().toISOString(),
+      allergens,
+      ingredients: ingredientItems,
+      recipeIngredients,
+      steps
     };
   }
 
+  private upsertLocalRecipe(recipe: Recipe): void {
+    const current = this.recipesSubject.value;
+    const exists = current.some((r) => r.id === recipe.id);
+    const updated = exists
+      ? current.map((r) => (r.id === recipe.id ? recipe : r))
+      : [recipe, ...current];
+    this.saveRecipes(updated);
+    this.syncAuthorCount(recipe.authorId, updated);
+  }
+
+  // --- Sprint 5 REST API metode ---
+
+  getUserRecipes(userId: number): Observable<Recipe[]> {
+    return this.http.get<BackendRecipeDto[]>(`${this.API_URL}/users/${userId}/recipes`).pipe(
+      map((items) => (items ?? []).map((dto) => this.mapBackendRecipe(dto))),
+      tap((userRecipes) => {
+        const merged = new Map<number, Recipe>(
+          this.recipesSubject.value.map((r) => [r.id, r])
+        );
+        for (const r of userRecipes) {
+          merged.set(r.id, r);
+        }
+        this.saveRecipes(Array.from(merged.values()));
+      })
+    );
+  }
+
+  fetchRecipeById(id: number): Observable<Recipe> {
+    return this.http.get<BackendRecipeDto>(`${this.API_URL}/recipes/${id}`).pipe(
+      map((dto) => this.mapBackendRecipe(dto)),
+      tap((mapped) => this.upsertLocalRecipe(mapped))
+    );
+  }
+
+  createRecipe(payload: RecipeRequest): Observable<Recipe> {
+    return this.http.post<BackendRecipeDto>(`${this.API_URL}/recipes`, payload).pipe(
+      map((dto) => this.mapBackendRecipe(dto)),
+      tap((created) => this.upsertLocalRecipe(created))
+    );
+  }
+
+  updateRecipe(id: number, payload: RecipeRequest): Observable<Recipe> {
+    return this.http.put<BackendRecipeDto>(`${this.API_URL}/recipes/${id}`, payload).pipe(
+      map((dto) => this.mapBackendRecipe(dto)),
+      tap((updated) => this.upsertLocalRecipe(updated))
+    );
+  }
+
+  deleteRecipe(id: number): Observable<void> {
+    const target = this.getRecipeById(id);
+    return this.http.delete<void>(`${this.API_URL}/recipes/${id}`).pipe(
+      tap(() => {
+        const updated = this.recipesSubject.value.filter((r) => r.id !== id);
+        this.saveRecipes(updated);
+        if (target) {
+          this.syncAuthorCount(target.authorId, updated);
+        }
+      })
+    );
+  }
+
+  uploadMedia(file: File): Observable<{ url: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<{ url: string }>(`${this.API_URL}/recipes/upload`, formData);
+  }
+
+  getIngredients(): Observable<Ingredient[]> {
+    return this.catalogService.getIngredients();
+  }
+
+  getMealTypes(): Observable<CatalogItem[]> {
+    return this.catalogService.getRecipeTypes().pipe(
+      map((items) => items.filter((item) => item.group === 'MEAL_TYPE'))
+    );
+  }
+
+  getDishTypes(): Observable<CatalogItem[]> {
+    return this.catalogService.getRecipeTypes().pipe(
+      map((items) => items.filter((item) => item.group === 'DISH_TYPE'))
+    );
+  }
+
+  getDietTypes(): Observable<CatalogItem[]> {
+    return this.catalogService.getRecipeTypes().pipe(
+      map((items) => items.filter((item) => item.group === 'DIET_TYPE'))
+    );
+  }
+
+  // --- Postojeće KT1 metode (za početnu stranu, pretragu i ostavu) ---
+
   refreshRecipesFromBackend(): void {
     forkJoin({
-      latest: this.http.get<any[]>(`${this.API_URL}/recipes/latest`),
-      popular: this.http.get<any[]>(`${this.API_URL}/recipes/popular`)
+      latest: this.http.get<BackendRecipeDto[]>(`${this.API_URL}/recipes/latest`),
+      popular: this.http.get<BackendRecipeDto[]>(`${this.API_URL}/recipes/popular`)
     }).subscribe({
       next: ({ latest, popular }) => {
         const byId = new Map<number, Recipe>();
@@ -110,10 +376,11 @@ export class RecipeService {
       params = params.append('ingredientIds', String(id));
     }
 
-    return this.http.get<any[]>(`${this.API_URL}/recipes/by-ingredients`, { params }).pipe(
+    return this.http.get<BackendPantryMatchDto[]>(`${this.API_URL}/recipes/by-ingredients`, { params }).pipe(
       map((items) =>
         (items ?? []).map((item) => {
-          const recipe = this.mapBackendRecipe(item.recipe ?? item);
+          const source = item.recipe ?? (item as unknown as BackendRecipeDto);
+          const recipe = this.mapBackendRecipe(source);
           const missingNames: string[] = item.missingIngredientNames ?? [];
           const missingCount: number = item.missingIngredientsCount ?? missingNames.length;
           return {
@@ -130,7 +397,7 @@ export class RecipeService {
   private loadPantryIds(): number[] {
     if (!this.isBrowser) return this.defaultPantryIngredientIds;
     const saved = window.localStorage.getItem(this.PANTRY_KEY);
-    return saved ? JSON.parse(saved) : this.defaultPantryIngredientIds;
+    return saved ? (JSON.parse(saved) as number[]) : this.defaultPantryIngredientIds;
   }
 
   getPantryIngredientIds(): Observable<number[]> {
@@ -178,21 +445,21 @@ export class RecipeService {
 
   getLatestRecipes(recipes: Recipe[]): Recipe[] {
     return [...recipes].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }
 
   getRecipesByAvailableIngredients(
     recipes: Recipe[],
     availableIngredientIds: number[],
-    maxMissing = 0,
+    maxMissing = 0
   ): PantryRecipeMatch[] {
     const availableSet = new Set(availableIngredientIds);
 
     return recipes
       .map((recipe) => {
         const missingItems = recipe.ingredients.filter(
-          (item) => !availableSet.has(item.ingredient.id),
+          (item) => !availableSet.has(item.ingredient.id)
         );
         const missingIngredientNames = missingItems.map((item) => item.ingredient.name);
         const missingIngredientsCount = missingItems.length;
@@ -201,7 +468,7 @@ export class RecipeService {
           recipe,
           missingIngredientsCount,
           missingIngredientNames,
-          canPrepareImmediately: missingIngredientsCount === 0,
+          canPrepareImmediately: missingIngredientsCount === 0
         };
       })
       .filter((match) => match.missingIngredientsCount <= maxMissing)
@@ -211,40 +478,6 @@ export class RecipeService {
         }
         return b.recipe.averageRating - a.recipe.averageRating;
       });
-  }
-
-  createRecipe(
-    recipeData: Omit<Recipe, 'id' | 'createdAt' | 'averageRating' | 'ratingsCount'>,
-  ): Recipe {
-    const current = this.recipesSubject.value;
-    const nextId = current.length ? Math.max(...current.map((r) => r.id)) + 1 : 1;
-    const newRecipe: Recipe = {
-      ...recipeData,
-      id: nextId,
-      averageRating: 0,
-      ratingsCount: 0,
-      createdAt: new Date().toISOString(),
-    };
-    const updated = [newRecipe, ...current];
-    this.saveRecipes(updated);
-    this.syncAuthorCount(newRecipe.authorId, updated);
-    return newRecipe;
-  }
-
-  updateRecipe(id: number, updatedData: Partial<Recipe>): void {
-    const updated = this.recipesSubject.value.map((r) =>
-      r.id === id ? { ...r, ...updatedData } : r,
-    );
-    this.saveRecipes(updated);
-  }
-
-  deleteRecipe(id: number): void {
-    const target = this.getRecipeById(id);
-    const updated = this.recipesSubject.value.filter((r) => r.id !== id);
-    this.saveRecipes(updated);
-    if (target) {
-      this.syncAuthorCount(target.authorId, updated);
-    }
   }
 
   private syncAuthorCount(authorId: number, allRecipes: Recipe[]): void {
