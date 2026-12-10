@@ -5,105 +5,97 @@
 }
 
 .profile-header-card {
-  padding: 28px;
-  border-radius: var(--app-radius-md);
-  border-color: var(--app-border);
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow-sm);
+  padding: 24px;
+  border-radius: 12px;
+  margin-bottom: 28px;
 }
 
-.profile-main {
+.profile-header {
   display: flex;
-  align-items: flex-start;
   gap: 24px;
   align-items: flex-start;
   flex-wrap: wrap;
 }
 
 .avatar-wrapper {
-  flex-shrink: 0;
-}
-
-.avatar-img {
-  width: 104px;
-  height: 104px;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
-  border: 2px solid var(--app-border);
-  background: var(--app-surface-subtle);
-}
-
-.profile-info {
-  flex: 1 1 300px;
-  min-width: 0;
-}
-
-.profile-title-row {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.profile-username {
-  margin: 0;
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--app-text);
-  word-break: break-word;
-}
-
-.profile-meta {
-  display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.meta-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--app-bg);
-  border: 1px solid var(--app-border);
-  font-size: 0.84rem;
-  color: var(--app-text-secondary);
+.profile-avatar {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #2e7d32;
 }
 
-.meta-pill strong {
-  color: var(--app-text);
+.avatar-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  background-color: #f3f4f6;
+  color: #1f2937;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.profile-info {
+  flex: 1;
+  min-width: 240px;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.title-row h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.role-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background-color: #e8f5e9;
+  color: #2e7d32;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
-.bio-text {
-  margin: 0;
-  font-size: 0.96rem;
-  color: var(--app-text-secondary);
-  line-height: 1.55;
-  max-width: 680px;
+.meta-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+  color: #4b5563;
 }
 
-.bio-empty {
-  margin: 0;
-  font-size: 0.92rem;
-  color: var(--app-text-muted);
-  font-style: italic;
+.bio-text {
+  margin: 10px 0 14px;
+  color: #374151;
+}
+
+.stats-row {
+  margin-bottom: 14px;
+}
+
+.stat-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  font-size: 0.9rem;
 }
 
 .profile-actions {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.edit-profile-form {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--app-border);
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
@@ -144,111 +136,38 @@
   font-size: 0.9rem;
 }
 
-.form-header h3 {
-  margin: 0 0 6px;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--app-text);
+.empty-state {
+  padding: 24px;
+  border-radius: 10px;
+  background-color: #f9fafb;
+  color: #6b7280;
+  text-align: center;
 }
 
-.hint {
-  margin: 0 0 8px;
-  padding: 10px 14px;
-  font-size: 0.86rem;
-  line-height: 1.45;
-  color: var(--app-text-secondary);
-  background: var(--app-bg);
-  border-left: 3px solid var(--app-primary);
-  border-radius: 0 var(--app-radius-sm) var(--app-radius-sm) 0;
-}
-
-.form-grid {
+.recipes-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 16px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
 }
 
-.full-width {
-  width: 100%;
-}
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.recipes-section {
+.recipe-item-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
 }
 
-.section-header {
+.owner-card-actions {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
 }
 
-.section-header h2 {
-  margin: 0;
-  font-size: 1.3rem;
-  font-weight: 600;
-  color: var(--app-text);
-}
-
-.count-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--app-primary-soft);
-  color: var(--app-primary);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.no-recipes {
-  margin: 0;
-  color: var(--app-text-muted);
-}
-
-@media (max-width: 768px) {
-  .profile-header-card {
-    padding: 20px;
-  }
-
-  .form-grid {
+@media (max-width: 640px) {
+  .edit-form {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 600px) {
-  .profile-main {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
-  }
-
-  .avatar-img {
-    width: 84px;
-    height: 84px;
-  }
-
-  .profile-username {
-    font-size: 1.35rem;
-  }
-
-  .profile-actions button {
-    width: 100%;
-  }
-
-  .form-actions button {
-    flex: 1 1 auto;
   }
 }
