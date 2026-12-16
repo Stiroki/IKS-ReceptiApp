@@ -1,0 +1,36 @@
+<h2 mat-dialog-title>Odbijanje prijave #{{ data.reportId }}</h2>
+
+<mat-dialog-content class="reject-dialog-body">
+  <p class="hint-text">
+    Unesite obavezno obrazloženje zbog kog prijava nije osnovana:
+  </p>
+
+  <form [formGroup]="rejectForm" (ngSubmit)="onConfirm()">
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Obrazloženje odbijanja</mat-label>
+      <textarea
+        matInput
+        rows="4"
+        formControlName="rejectionReason"
+        placeholder="Npr. Sadržaj ne krši pravila zajednice..."
+      ></textarea>
+      @if (rejectForm.controls.rejectionReason.hasError('required') ||
+      rejectForm.controls.rejectionReason.hasError('emptyText')) {
+        <mat-error>Obrazloženje odbijanja je obavezno.</mat-error>
+      }
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="reject-dialog-actions">
+  <button mat-button type="button" (click)="onCancel()">Otkaži</button>
+  <button
+    mat-flat-button
+    color="warn"
+    type="button"
+    [disabled]="rejectForm.invalid"
+    (click)="onConfirm()"
+  >
+    Potvrdi odbijanje
+  </button>
+</mat-dialog-actions>
