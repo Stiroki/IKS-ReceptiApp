@@ -18,21 +18,14 @@
       ></textarea>
       @if (reportForm.controls.reason.hasError('required')) {
         <mat-error>Razlog prijave je obavezan.</mat-error>
-      }
-      @if (reportForm.controls.reason.hasError('minlength')) {
+      } @else if (reportForm.controls.reason.hasError('minTrimmedLength')) {
         <mat-error>Unesite najmanje 5 karaktera.</mat-error>
       }
     </mat-form-field>
-
-    @if (errorMessage) {
-      <div class="error-banner">
-        {{ errorMessage }}
-      </div>
-    }
   </form>
 </mat-dialog-content>
 
-<mat-dialog-actions align="end">
+<mat-dialog-actions align="end" class="dialog-actions">
   <button mat-button type="button" [disabled]="isSubmitting" (click)="onCancel()">
     Otkaži
   </button>
