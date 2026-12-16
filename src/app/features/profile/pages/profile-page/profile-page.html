@@ -9,11 +9,13 @@
             class="profile-avatar"
           />
           @if (isOwnProfile) {
-            <label class="avatar-upload-btn">
-              <mat-icon>photo_camera</mat-icon>
-              <span>Promeni sliku</span>
-              <input type="file" accept="image/*" hidden (change)="onAvatarSelected($event)" />
-            </label>
+            <app-drag-drop-upload
+              label="Promeni profilnu sliku"
+              hint="JPG ili PNG"
+              accept="image/*"
+              [multiple]="false"
+              (filesSelected)="onAvatarFilesSelected($event)"
+            ></app-drag-drop-upload>
           }
         </div>
 
