@@ -6,6 +6,7 @@
       <nav class="nav-links" aria-label="Glavna navigacija">
         <a mat-button routerLink="/home" routerLinkActive="active-tab">Početna</a>
         <a mat-button routerLink="/search" routerLinkActive="active-tab">Pretraga</a>
+        <a mat-button routerLink="/my-reports" routerLinkActive="active-link">Moje prijave</a>
         <a mat-button [routerLink]="['/profile', 'milana_chef']" routerLinkActive="active-tab">
           Profil: Milana
         </a>
@@ -13,6 +14,7 @@
           Profil: Marko
         </a>
         @if (user.role === 'ADMIN') {
+          <a mat-button routerLink="/admin/reports" routerLinkActive="active-link">Admin prijave</a>
           <a mat-button routerLink="/admin" routerLinkActive="active-tab">Admin šifarnici</a>
         }
       </nav>
