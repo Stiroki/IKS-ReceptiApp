@@ -1,0 +1,77 @@
+<div class="upload-container">
+  <div
+    class="drop-zone"
+    [class.drag-over]="isDragOver"
+    [class.disabled]="disabled"
+    (click)="openFilePicker()"
+    (dragover)="onDragOver($event)"
+    (dragleave)="onDragLeave($event)"
+    (drop)="onDrop($event)"
+  >
+    <input
+      #fileInput
+      type="file"
+      [accept]="accept"
+      [multiple]="multiple"
+      [disabled]="disabled"
+      hidden
+      (change)="onFileInputChange($event)"
+    />
+
+    <mat-icon class="upload-icon">cloud_upload</mat-icon>
+    <p class="upload-label">{{ label }}</p>
+    <span class="upload-hint">{{ hint }}</span>
+  </div>
+
+  @if (existingUrls.length > 0) {
+    <div class="previews-grid">
+      @for (url of existingUrls; track $index; let i = $index) {
+        <div class="preview-card">
+          @if (isVideoUrl(url)) {
+            <video [src]="url" class="preview-media" controls></video>
+          } @else {
+            <img [src]="url" alt="Otpremljeni medij" class="preview-media" />
+          }
+          <button
+            mat-icon-button
+            color="warn"
+            type="button"
+            class="remove-btn"
+            (click)="removeExistingUrl(i)"
+            aria-label="Ukloni fajl"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (previews.length > 0) {
+    <div class="previews-grid">
+      @for (item of previews; track item.previewUrl; let i = $index) {
+        <div class="preview-card">
+          @if (item.isVideo) {
+            <video [src]="item.previewUrl" class="preview-media" muted></video>
+          } @else {
+            <img [src]="item.previewUrl" [alt]="item.file.name" class="preview-media" />
+          }
+          <div class="preview-meta">
+            <span class="file-name" [title]="item.file.name">{{ item.file.name }}</span>
+            <span class="file-size">{{ formatFileSize(item.file.size) }}</span>
+          </div>
+          <button
+            mat-icon-button
+            color="warn"
+            type="button"
+            class="remove-btn"
+            (click)="removePreview(i)"
+            aria-label="Ukloni izabrani fajl"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -13,7 +13,8 @@ import { MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { RecipeCard } from './components/recipe-card/recipe-card';
 import { IngredientPicker } from './components/ingredient-picker/ingredient-picker';
-import { ConfirmDialog } from './components/confirm-dialog/confirm-dialog'; // u shared-module.ts
+import { ConfirmDialog } from './components/confirm-dialog/confirm-dialog';
+import { DragDropUpload } from './components/drag-drop-upload/drag-drop-upload';
 import { ReportDialogComponent } from './components/report-dialog/report-dialog';
 
 @NgModule({
@@ -21,6 +22,7 @@ import { ReportDialogComponent } from './components/report-dialog/report-dialog'
     RecipeCard,
     IngredientPicker,
     ConfirmDialog,
+    DragDropUpload,
     ReportDialogComponent
   ],
   imports: [
@@ -51,6 +53,7 @@ import { ReportDialogComponent } from './components/report-dialog/report-dialog'
     RecipeCard,
     IngredientPicker,
     ConfirmDialog,
+    DragDropUpload,
     ReportDialogComponent
   ]
 })
