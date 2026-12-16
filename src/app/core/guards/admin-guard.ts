@@ -1,14 +1,21 @@
-import { inject } from '@angular/core';
+import { inject, PLATFORM_ID } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { CanActivateFn, Router } from '@angular/router';
 import { UserService } from '../services/user.service';
 
 export const adminGuard: CanActivateFn = () => {
   const userService = inject(UserService);
   const router = inject(Router);
+  const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  if (userService.currentUserValue.role === 'ADMIN') {
+  if (!isBrowser) {
     return true;
   }
-  router.navigate(['/home']);
-  return false;
+
+  const role = userService.currentUserValue?.role;
+  if (role === 'ADMIN') {
+    return true;
+  }
+
+  return router.createUrlTree(['/']);
 };

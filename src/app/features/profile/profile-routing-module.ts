@@ -1,4 +1,3 @@
-// src/app/features/profile/profile-routing-module.ts
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { ProfilePage } from './pages/profile-page/profile-page';
