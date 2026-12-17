@@ -53,23 +53,25 @@ export class ProfilePage implements OnInit {
           bio: found.bio ?? ''
         });
 
-        this.loadUserRecipes(found);
+        this.loadUserRecipes(found.id);
         this.cdr.markForCheck();
       }
     );
   }
 
-  private loadUserRecipes(user: User): void {
+  private loadUserRecipes(userId: number): void {
     this.isLoadingRecipes = true;
-    this.recipeService.getUserRecipes(user.id).subscribe({
+    this.recipeService.getUserRecipes(userId).subscribe({
       next: (recipes) => {
         this.userRecipes = recipes;
         this.isLoadingRecipes = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.userRecipes = this.recipeService.getRecipesByAuthor(user.username);
+      error: (err) => {
+        this.userRecipes = [];
         this.isLoadingRecipes = false;
+        const msg = err?.error?.message ?? 'Greška pri učitavanju recepata korisnika.';
+        this.snackBar.open(msg, 'Zatvori', { duration: 3500 });
         this.cdr.markForCheck();
       }
     });
@@ -92,17 +94,13 @@ export class ProfilePage implements OnInit {
     const { region, bio } = this.editForm.getRawValue();
     this.userService.updateProfile(this.profileUser.id, { region, bio });
     this.isEditing = false;
-    this.snackBar.open('Profil je uspješno ažuriran.', 'Zatvori', { duration: 3000 });
+    this.snackBar.open('Profil je uspešno ažuriran.', 'Zatvori', { duration: 3000 });
     this.cdr.markForCheck();
   }
 
-  onAvatarSelected(event: Event): void {
-    if (!this.isOwnProfile || !this.profileUser) return;
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    this.userService.uploadAvatar(this.profileUser.username, file);
+  onAvatarFilesSelected(files: File[]): void {
+    if (!this.isOwnProfile || !this.profileUser || files.length === 0) return;
+    this.userService.uploadAvatar(this.profileUser.username, files[0]);
     this.snackBar.open('Profilna slika je ažurirana.', 'Zatvori', { duration: 3000 });
     this.cdr.markForCheck();
   }
@@ -120,8 +118,8 @@ export class ProfilePage implements OnInit {
       data: {
         title: 'Brisanje recepta',
         message: `Da li ste sigurni da želite da trajno obrišete recept "${recipe.title}"?`,
-        confirmLabel: 'Obriši',
-        cancelLabel: 'Otkaži'
+        confirmText: 'Obriši',
+        cancelText: 'Otkaži'
       }
     });
 

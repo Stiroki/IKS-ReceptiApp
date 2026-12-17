@@ -9,6 +9,7 @@ import {
   PreparationType,
   Recipe
 } from '../../../../core/models/recipe.model';
+import { ReportTargetType } from '../../../../core/models/report.model';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { ReportDialogComponent } from '../../../../shared/components/report-dialog/report-dialog';
 
@@ -31,9 +32,6 @@ export class RecipeDetail implements OnInit {
   isOwner = false;
   isLoading = false;
 
-  formatOrigin(recipe: Recipe): string {
-    return [recipe.city, recipe.region, recipe.country].filter(Boolean).join(', ');
-  }
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
       const id = Number(params.get('id'));
@@ -68,14 +66,16 @@ export class RecipeDetail implements OnInit {
     return PREPARATION_TYPE_LABELS[type as PreparationType] ?? type;
   }
 
-  reportRecipe(): void {
-    if (!this.recipe) return;
+  formatOrigin(recipe: Recipe): string {
+    return [recipe.city, recipe.region, recipe.country].filter(Boolean).join(', ');
+  }
 
+  openReportDialog(targetType: ReportTargetType, targetId: number, targetTitle?: string): void {
     this.dialog.open(ReportDialogComponent, {
       data: {
-        targetType: 'RECIPE',
-        targetId: this.recipe.id,
-        targetTitle: this.recipe.title
+        targetType,
+        targetId,
+        targetTitle
       }
     });
   }

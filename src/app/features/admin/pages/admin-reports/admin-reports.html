@@ -1,0 +1,144 @@
+<section class="admin-reports-page">
+  <div class="page-header">
+    <div>
+      <h1>Moderacija prijavljenog sadržaja</h1>
+      <p class="subtitle">Pregled pristiglih prijava, uvid u sadržaj i obrada zahteva</p>
+    </div>
+
+    <div class="header-controls">
+      <mat-form-field appearance="outline" class="filter-field">
+        <mat-label>Filter po statusu</mat-label>
+        <mat-select [value]="selectedStatus" (selectionChange)="onStatusFilterChange($event.value)">
+          @for (opt of statusFilters; track opt.value) {
+            <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <button mat-stroked-button color="primary" type="button" (click)="loadReports()">
+        <mat-icon>refresh</mat-icon>
+        Osveži
+      </button>
+    </div>
+  </div>
+
+  <mat-card class="table-card">
+    @if (!isLoading && reports.length === 0) {
+      <p class="empty-state">Nema prijava za izabrani filter.</p>
+    }
+
+    @if (reports.length > 0) {
+      <div class="table-wrapper">
+        <table mat-table [dataSource]="reports" multiTemplateDataRows class="admin-table">
+          <ng-container matColumnDef="id">
+            <th mat-header-cell *matHeaderCellDef>ID</th>
+            <td mat-cell *matCellDef="let r">#{{ r.id }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="targetType">
+            <th mat-header-cell *matHeaderCellDef>Tip sadržaja</th>
+            <td mat-cell *matCellDef="let r">
+              {{ getTargetLabel(r.targetType) }} (ID: {{ r.targetId }})
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="reporterUsername">
+            <th mat-header-cell *matHeaderCellDef>Prijavio</th>
+            <td mat-cell *matCellDef="let r">{{ r.reporterUsername }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="reason">
+            <th mat-header-cell *matHeaderCellDef>Razlog</th>
+            <td mat-cell *matCellDef="let r" class="reason-cell">{{ r.reason }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let r">
+              <span class="status-badge" [ngClass]="'status-' + r.status.toLowerCase()">
+                {{ getStatusLabel(r.status) }}
+              </span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="createdAt">
+            <th mat-header-cell *matHeaderCellDef>Datum</th>
+            <td mat-cell *matCellDef="let r">{{ r.createdAt | date: 'dd.MM.yyyy. HH:mm' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef>Akcije</th>
+            <td mat-cell *matCellDef="let r" class="actions-cell">
+              <button mat-button type="button" (click)="toggleDetails(r)">
+                <mat-icon>{{ expandedReportId === r.id ? 'expand_less' : 'visibility' }}</mat-icon>
+                Detalji
+              </button>
+
+              @if (r.status === 'NOVA') {
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="processingId === r.id"
+                  (click)="onAcceptReport(r)"
+                >
+                  Prihvati
+                </button>
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  [disabled]="processingId === r.id"
+                  (click)="onRejectReport(r)"
+                >
+                  Odbij
+                </button>
+              }
+            </td>
+          </ng-container>
+
+          <!-- Ekspandirani red sa detaljima prijavljenog sadržaja -->
+          <ng-container matColumnDef="expandedDetail">
+            <td mat-cell *matCellDef="let r" [attr.colspan]="displayedColumns.length">
+              @if (expandedReportId === r.id) {
+                <div class="detail-panel">
+                  <div class="detail-grid">
+                    <div>
+                      <strong>Prijavljeni sadržaj:</strong>
+                      {{ getTargetLabel(r.targetType) }} #{{ r.targetId }}
+                      @if (r.targetType === 'RECIPE' || r.targetType === 'IMAGE') {
+                        <a [routerLink]="['/recipes', r.targetId]" class="inspect-link">
+                          Otvori recept u novom prikazu →
+                        </a>
+                      }
+                    </div>
+                    <div>
+                      <strong>Podnosilac prijave:</strong> {{ r.reporterUsername }} (ID: {{ r.reporterId }})
+                    </div>
+                    <div class="full-span">
+                      <strong>Kompletan opis prijave:</strong> {{ r.reason }}
+                    </div>
+                    @if (r.rejectionReason) {
+                      <div class="full-span rejection-box">
+                        <strong>Obrazloženje odbijanja:</strong> {{ r.rejectionReason }}
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          <tr
+            mat-row
+            *matRowDef="let row; columns: ['expandedDetail']"
+            class="detail-row"
+            [class.hidden-detail]="expandedReportId !== row.id"
+          ></tr>
+        </table>
+      </div>
+    }
+  </mat-card>
+</section>
