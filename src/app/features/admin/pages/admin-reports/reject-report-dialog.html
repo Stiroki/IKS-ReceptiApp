@@ -17,6 +17,8 @@
       @if (rejectForm.controls.rejectionReason.hasError('required') ||
       rejectForm.controls.rejectionReason.hasError('emptyText')) {
         <mat-error>Obrazloženje odbijanja je obavezno.</mat-error>
+      } @else if (rejectForm.controls.rejectionReason.hasError('maxlength')) {
+        <mat-error>Obrazloženje odbijanja može imati najviše 1000 karaktera.</mat-error>
       }
     </mat-form-field>
   </form>

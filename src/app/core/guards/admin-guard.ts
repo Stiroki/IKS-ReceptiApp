@@ -12,8 +12,8 @@ export const adminGuard: CanActivateFn = () => {
     return true;
   }
 
-  const role = userService.currentUserValue?.role;
-  if (role === 'ADMIN') {
+  const normalizedRole = String(userService.currentUserValue?.role ?? '').toUpperCase();
+  if (normalizedRole === 'ADMIN' || normalizedRole === 'ROLE_ADMIN') {
     return true;
   }
 

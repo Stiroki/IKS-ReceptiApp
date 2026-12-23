@@ -20,6 +20,8 @@
         <mat-error>Razlog prijave je obavezan.</mat-error>
       } @else if (reportForm.controls.reason.hasError('minTrimmedLength')) {
         <mat-error>Unesite najmanje 5 karaktera.</mat-error>
+      } @else if (reportForm.controls.reason.hasError('maxlength')) {
+        <mat-error>Razlog prijave može imati najviše 1000 karaktera.</mat-error>
       }
     </mat-form-field>
   </form>

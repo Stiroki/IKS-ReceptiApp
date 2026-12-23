@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -28,6 +28,7 @@ export class ReportDialogComponent {
   private readonly reportService = inject(ReportService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialogRef = inject(MatDialogRef<ReportDialogComponent>);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   isSubmitting = false;
 
@@ -73,8 +74,13 @@ export class ReportDialogComponent {
         },
         error: (err) => {
           this.isSubmitting = false;
-          const msg = err?.error?.message ?? 'Greška prilikom slanja prijave.';
+          const msg =
+            err?.error?.detail ??
+            err?.error?.message ??
+            err?.error?.title ??
+            'Greška prilikom slanja prijave.';
           this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
+          this.cdr.markForCheck();
         }
       });
   }
