@@ -163,9 +163,9 @@ export class RecipeForm implements OnInit {
     this.basicInfoForm.patchValue({
       title: recipe.title,
       story: recipe.story ?? '',
-      mealType: recipe.mealType,
-      dishType: recipe.dishType,
-      dietType: recipe.dietType,
+      mealType: this.extractCatalogName(recipe.mealType),
+      dishType: this.extractCatalogName(recipe.dishType),
+      dietType: this.extractCatalogName(recipe.dietType),
       defaultPortions: recipe.defaultPortions,
       totalDurationMinutes: recipe.totalDurationMinutes,
       country: recipe.country ?? '',
@@ -296,13 +296,14 @@ export class RecipeForm implements OnInit {
     this.applyDurationValidator(stepGroup);
 
     stepGroup.get('preparationType')?.valueChanges.subscribe(() => {
-      this.applyDurationValidator(stepGroup);
+      this.applyDurationValidator(stepGroup, true);
+      this.cdr.markForCheck();
     });
 
     this.stepsArray.push(stepGroup);
   }
 
-  private applyDurationValidator(stepGroup: FormGroup): void {
+  private applyDurationValidator(stepGroup: FormGroup, markTouched = false): void {
     const prepType = stepGroup.get('preparationType')?.value as PreparationType | undefined;
     const durationCtrl = stepGroup.get('durationMinutes');
     if (!durationCtrl) return;
@@ -311,11 +312,15 @@ export class RecipeForm implements OnInit {
       prepType === PreparationType.BEZ_TERMICKE_OBRADE || prepType === PreparationType.OSTALO;
 
     if (isOptional) {
-      durationCtrl.setValidators([Validators.min(1)]);
+      durationCtrl.setValidators([Validators.min(0)]);
     } else {
       durationCtrl.setValidators([Validators.required, Validators.min(1)]);
     }
+
     durationCtrl.updateValueAndValidity({ emitEvent: false });
+    if (markTouched && this.isStepDurationRequired(stepGroup)) {
+      durationCtrl.markAsTouched();
+    }
   }
 
   removeStepRow(index: number): void {
@@ -505,7 +510,7 @@ export class RecipeForm implements OnInit {
 
     const ingredients: RecipeIngredient[] = this.ingredientItemsArray.controls.map((ctrl) => ({
       ingredientId: Number(ctrl.get('ingredientId')?.value),
-      quantity: (ctrl.get('quantity')?.value as number | null) ?? null,
+      quantity: this.toNullableNumber(ctrl.get('quantity')?.value),
       unit: String(ctrl.get('unit')?.value ?? 'gram')
     }));
 
@@ -514,7 +519,7 @@ export class RecipeForm implements OnInit {
       title: String(ctrl.get('title')?.value ?? '').trim(),
       description: String(ctrl.get('description')?.value ?? '').trim(),
       preparationType: ctrl.get('preparationType')?.value as PreparationType,
-      durationMinutes: (ctrl.get('durationMinutes')?.value as number | null) ?? null,
+      durationMinutes: this.toNullableNumber(ctrl.get('durationMinutes')?.value),
       imageUrls: (ctrl.get('imageUrls')?.value as string[]) ?? []
     }));
 
@@ -556,10 +561,28 @@ export class RecipeForm implements OnInit {
       },
       error: (err) => {
         this.isSubmitting = false;
-        const msg = err?.error?.message ?? 'Greška prilikom čuvanja recepta.';
+        const msg =
+          err?.error?.detail ??
+          err?.error?.message ??
+          err?.error?.title ??
+          'Greška prilikom čuvanja recepta.';
         this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
         this.cdr.markForCheck();
       }
     });
+  }
+
+  private extractCatalogName(value: unknown): string {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object' && 'name' in value) {
+      return String((value as { name: unknown }).name ?? '');
+    }
+    return '';
+  }
+
+  private toNullableNumber(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const num = Number(value);
+    return Number.isNaN(num) ? null : num;
   }
 }

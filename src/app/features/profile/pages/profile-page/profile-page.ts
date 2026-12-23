@@ -1,4 +1,5 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
@@ -25,6 +26,7 @@ export class ProfilePage implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   profileUser: User | null = null;
   isOwnProfile = false;
@@ -40,12 +42,25 @@ export class ProfilePage implements OnInit {
   ngOnInit(): void {
     combineLatest([this.route.paramMap, this.userService.getCurrentUser()]).subscribe(
       ([params, currentUser]) => {
-        const usernameParam = params.get('username');
-        const targetUsername = usernameParam ?? currentUser.username;
+        const routeParam = params.get('username') ?? params.get('id');
+        const targetUsername = routeParam ?? currentUser?.username;
+        if (!targetUsername) {
+          this.profileUser = null;
+          this.isOwnProfile = false;
+          this.cdr.markForCheck();
+          return;
+        }
+
         const found = this.userService.getUserByUsername(targetUsername) ?? currentUser;
+        if (!found) {
+          this.profileUser = null;
+          this.isOwnProfile = false;
+          this.cdr.markForCheck();
+          return;
+        }
 
         this.profileUser = found;
-        this.isOwnProfile = found.username === currentUser.username;
+        this.isOwnProfile = Boolean(currentUser && found.username === currentUser.username);
         this.isEditing = false;
 
         this.editForm.patchValue({
@@ -53,7 +68,9 @@ export class ProfilePage implements OnInit {
           bio: found.bio ?? ''
         });
 
-        this.loadUserRecipes(found.id);
+        if (this.isBrowser) {
+          this.loadUserRecipes(found.id);
+        }
         this.cdr.markForCheck();
       }
     );
@@ -70,7 +87,11 @@ export class ProfilePage implements OnInit {
       error: (err) => {
         this.userRecipes = [];
         this.isLoadingRecipes = false;
-        const msg = err?.error?.message ?? 'Greška pri učitavanju recepata korisnika.';
+        const msg =
+          err?.error?.detail ??
+          err?.error?.message ??
+          err?.error?.title ??
+          'Greška pri učitavanju recepata korisnika.';
         this.snackBar.open(msg, 'Zatvori', { duration: 3500 });
         this.cdr.markForCheck();
       }
@@ -106,14 +127,18 @@ export class ProfilePage implements OnInit {
   }
 
   onCreateRecipe(): void {
+    if (!this.isOwnProfile) return;
     this.router.navigate(['/recipes/new']);
   }
 
   onEditRecipe(recipe: Recipe): void {
+    if (!this.isOwnProfile) return;
     this.router.navigate(['/recipes/edit', recipe.id]);
   }
 
   onDeleteRecipe(recipe: Recipe): void {
+    if (!this.isOwnProfile) return;
+
     const dialogRef = this.dialog.open(ConfirmDialog, {
       data: {
         title: 'Brisanje recepta',
@@ -133,7 +158,11 @@ export class ProfilePage implements OnInit {
           this.cdr.markForCheck();
         },
         error: (err) => {
-          const message = err?.error?.message ?? 'Greška prilikom brisanja recepta.';
+          const message =
+            err?.error?.detail ??
+            err?.error?.message ??
+            err?.error?.title ??
+            'Greška prilikom brisanja recepta.';
           this.snackBar.open(message, 'Zatvori', { duration: 4000 });
           this.cdr.markForCheck();
         }
