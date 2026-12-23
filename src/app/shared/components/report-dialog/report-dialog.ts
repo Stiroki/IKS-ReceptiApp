@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { FormBuilder, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ReportTargetType } from '../../../core/models/report.model';
@@ -9,6 +9,11 @@ export interface ReportDialogData {
   targetType: ReportTargetType;
   targetId: number;
   targetTitle?: string;
+}
+
+function nonEmptyTextValidator(control: AbstractControl): ValidationErrors | null {
+  const value = String(control.value ?? '').trim();
+  return value.length >= 5 ? null : { minTrimmedLength: true };
 }
 
 @Component({
@@ -25,10 +30,9 @@ export class ReportDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<ReportDialogComponent>);
 
   isSubmitting = false;
-  errorMessage = '';
 
   readonly reportForm = this.fb.nonNullable.group({
-    reason: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(1000)]]
+    reason: ['', [Validators.required, nonEmptyTextValidator, Validators.maxLength(1000)]]
   });
 
   get targetTypeLabel(): string {
@@ -53,8 +57,6 @@ export class ReportDialogComponent {
     }
 
     this.isSubmitting = true;
-    this.errorMessage = '';
-
     this.reportService
       .createReport({
         targetType: this.data.targetType,
@@ -64,16 +66,18 @@ export class ReportDialogComponent {
       .subscribe({
         next: () => {
           this.isSubmitting = false;
-          this.snackBar.open('Prijava je uspešno poslata na pregled.', 'Zatvori', {
+          this.snackBar.open('Prijava je uspešno poslata na moderatorski pregled.', 'Zatvori', {
             duration: 3500
           });
           this.dialogRef.close(true);
         },
         error: (err) => {
           this.isSubmitting = false;
-          this.errorMessage =
-            err?.error?.message ?? 'Došlo je do greške prilikom slanja prijave.';
+          const msg = err?.error?.message ?? 'Greška prilikom slanja prijave.';
+          this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
         }
       });
   }
 }
+
+export { ReportDialogComponent as ReportDialog };

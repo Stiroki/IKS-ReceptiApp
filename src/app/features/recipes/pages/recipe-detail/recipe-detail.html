@@ -17,7 +17,12 @@
             Obriši
           </button>
         }
-        <button mat-stroked-button color="warn" type="button" (click)="reportRecipe()">
+        <button
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="openReportDialog('RECIPE', r.id, r.title)"
+        >
           <mat-icon>flag</mat-icon>
           Prijavi recept
         </button>
@@ -25,7 +30,19 @@
     </div>
 
     <mat-card class="recipe-hero-card">
-      <img [src]="r.mainImageUrl" [alt]="r.title" class="hero-image" />
+      <div class="hero-image-wrapper">
+        <img [src]="r.mainImageUrl" [alt]="r.title" class="hero-image" />
+        <button
+          mat-mini-fab
+          color="warn"
+          type="button"
+          class="report-image-fab"
+          title="Prijavi naslovnu sliku"
+          (click)="openReportDialog('IMAGE', r.id, 'Naslovna slika: ' + r.title)"
+        >
+          <mat-icon>flag</mat-icon>
+        </button>
+      </div>
 
       <div class="hero-body">
         <div class="badges-row">
@@ -103,6 +120,14 @@
                   </span>
                 </div>
                 <p>{{ step.description }}</p>
+
+                @if (step.imageUrls && step.imageUrls.length > 0) {
+                  <div class="step-images-row">
+                    @for (stepImg of step.imageUrls; track $index) {
+                      <img [src]="stepImg" [alt]="step.title" />
+                    }
+                  </div>
+                }
               </div>
             }
           </div>
@@ -116,8 +141,20 @@
       <mat-card class="gallery-card">
         <h2>Dodatne fotografije</h2>
         <div class="gallery-grid">
-          @for (imgUrl of r.additionalImages; track $index) {
-            <img [src]="imgUrl" [alt]="r.title" />
+          @for (imgUrl of r.additionalImages; track $index; let idx = $index) {
+            <div class="gallery-item">
+              <img [src]="imgUrl" [alt]="r.title" />
+              <button
+                mat-icon-button
+                color="warn"
+                type="button"
+                class="gallery-report-btn"
+                title="Prijavi sliku"
+                (click)="openReportDialog('IMAGE', r.id, 'Slika #' + (idx + 1) + ' — ' + r.title)"
+              >
+                <mat-icon>flag</mat-icon>
+              </button>
+            </div>
           }
         </div>
       </mat-card>
