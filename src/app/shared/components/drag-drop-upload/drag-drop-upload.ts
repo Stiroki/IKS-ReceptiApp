@@ -3,8 +3,10 @@ import {
   ElementRef,
   EventEmitter,
   Input,
+  OnChanges,
   OnDestroy,
   Output,
+  SimpleChanges,
   ViewChild
 } from '@angular/core';
 
@@ -20,7 +22,7 @@ export interface SelectedFilePreview {
   templateUrl: './drag-drop-upload.html',
   styleUrl: './drag-drop-upload.css'
 })
-export class DragDropUpload implements OnDestroy {
+export class DragDropUpload implements OnChanges, OnDestroy {
   @Input() label = 'Prevucite fajlove ovde ili kliknite za izbor';
   @Input() hint = 'Podržani formati: JPG, PNG, WEBP, MP4';
   @Input() accept = 'image/*';
@@ -36,6 +38,23 @@ export class DragDropUpload implements OnDestroy {
   isDragOver = false;
   previews: SelectedFilePreview[] = [];
 
+  ngOnChanges(changes: SimpleChanges): void {
+    const existingChange = changes['existingUrls'];
+    if (!existingChange || existingChange.firstChange) return;
+
+    const prev = Array.isArray(existingChange.previousValue)
+      ? (existingChange.previousValue as string[])
+      : [];
+    const curr = Array.isArray(existingChange.currentValue)
+      ? (existingChange.currentValue as string[])
+      : [];
+
+    const hasNewUrl = curr.some((url) => !prev.includes(url));
+    if (hasNewUrl && this.previews.length > 0) {
+      this.clearPreviews();
+    }
+  }
+
   ngOnDestroy(): void {
     this.revokeAllPreviews();
   }
@@ -43,6 +62,14 @@ export class DragDropUpload implements OnDestroy {
   openFilePicker(): void {
     if (this.disabled) return;
     this.fileInputRef?.nativeElement.click();
+  }
+
+  onDropZoneKeyDown(event: KeyboardEvent): void {
+    if (this.disabled) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.openFilePicker();
+    }
   }
 
   onDragOver(event: DragEvent): void {
@@ -77,6 +104,7 @@ export class DragDropUpload implements OnDestroy {
   }
 
   removePreview(index: number): void {
+    if (this.disabled) return;
     const target = this.previews[index];
     if (target) {
       URL.revokeObjectURL(target.previewUrl);
@@ -85,6 +113,7 @@ export class DragDropUpload implements OnDestroy {
   }
 
   removeExistingUrl(index: number): void {
+    if (this.disabled) return;
     this.existingUrlRemoved.emit(index);
   }
 

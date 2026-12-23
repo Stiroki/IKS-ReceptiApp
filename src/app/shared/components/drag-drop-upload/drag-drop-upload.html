@@ -1,27 +1,31 @@
 <div class="upload-container">
   <div
     class="drop-zone"
+    role="button"
+    [attr.tabindex]="disabled ? -1 : 0"
+    [attr.aria-disabled]="disabled"
     [class.drag-over]="isDragOver"
     [class.disabled]="disabled"
     (click)="openFilePicker()"
+    (keydown)="onDropZoneKeyDown($event)"
     (dragover)="onDragOver($event)"
     (dragleave)="onDragLeave($event)"
     (drop)="onDrop($event)"
   >
-    <input
-      #fileInput
-      type="file"
-      [accept]="accept"
-      [multiple]="multiple"
-      [disabled]="disabled"
-      hidden
-      (change)="onFileInputChange($event)"
-    />
-
     <mat-icon class="upload-icon">cloud_upload</mat-icon>
     <p class="upload-label">{{ label }}</p>
     <span class="upload-hint">{{ hint }}</span>
   </div>
+
+  <input
+    #fileInput
+    type="file"
+    [accept]="accept"
+    [multiple]="multiple"
+    [disabled]="disabled"
+    hidden
+    (change)="onFileInputChange($event)"
+  />
 
   @if (existingUrls.length > 0) {
     <div class="previews-grid">
@@ -37,6 +41,7 @@
             color="warn"
             type="button"
             class="remove-btn"
+            [disabled]="disabled"
             (click)="removeExistingUrl(i)"
             aria-label="Ukloni fajl"
           >
@@ -65,6 +70,7 @@
             color="warn"
             type="button"
             class="remove-btn"
+            [disabled]="disabled"
             (click)="removePreview(i)"
             aria-label="Ukloni izabrani fajl"
           >
