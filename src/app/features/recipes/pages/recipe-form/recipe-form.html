@@ -17,6 +17,8 @@
             <input matInput formControlName="title" placeholder="npr. Domaća gibanica sa sirom" />
             @if (basicInfoForm.controls.title.hasError('required')) {
               <mat-error>Naziv recepta je obavezan.</mat-error>
+            } @else if (basicInfoForm.controls.title.hasError('minlength')) {
+              <mat-error>Naziv mora imati najmanje 3 karaktera.</mat-error>
             }
           </mat-form-field>
 
@@ -26,10 +28,10 @@
               @for (item of mealTypes; track item.id) {
                 <mat-option [value]="item.name">{{ item.name }}</mat-option>
               }
-              @if (mealTypes.length === 0) {
-                <mat-option value="ručak">ručak</mat-option>
-              }
             </mat-select>
+            @if (basicInfoForm.controls.mealType.hasError('required')) {
+              <mat-error>Tip obroka je obavezan.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -38,10 +40,10 @@
               @for (item of dishTypes; track item.id) {
                 <mat-option [value]="item.name">{{ item.name }}</mat-option>
               }
-              @if (dishTypes.length === 0) {
-                <mat-option value="glavno jelo">glavno jelo</mat-option>
-              }
             </mat-select>
+            @if (basicInfoForm.controls.dishType.hasError('required')) {
+              <mat-error>Tip jela je obavezan.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -50,10 +52,10 @@
               @for (item of dietTypes; track item.id) {
                 <mat-option [value]="item.name">{{ item.name }}</mat-option>
               }
-              @if (dietTypes.length === 0) {
-                <mat-option value="mrsna">mrsna</mat-option>
-              }
             </mat-select>
+            @if (basicInfoForm.controls.dietType.hasError('required')) {
+              <mat-error>Tip ishrane je obavezan.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -67,28 +69,18 @@
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Država porekla</mat-label>
+            <mat-label>Država porekla (opciono)</mat-label>
             <input matInput formControlName="country" placeholder="Srbija" />
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Region porekla</mat-label>
+            <mat-label>Region porekla (opciono)</mat-label>
             <input matInput formControlName="region" placeholder="npr. Vojvodina" />
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Grad / Mesto</mat-label>
+            <mat-label>Grad / Mesto (opciono)</mat-label>
             <input matInput formControlName="city" placeholder="npr. Novi Sad" />
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>Geografska širina (Latitude)</mat-label>
-            <input matInput type="number" step="0.0001" formControlName="originLatitude" />
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>Geografska dužina (Longitude)</mat-label>
-            <input matInput type="number" step="0.0001" formControlName="originLongitude" />
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="full-span">
@@ -120,23 +112,53 @@
             }
           </div>
 
+          <div class="legend-row">
+            <span class="branded-badge-sample">Brendirana namirnica</span>
+            <span class="muted-text">· Generička namirnica (standardna boja)</span>
+          </div>
+
           <div formArrayName="items" class="dynamic-list">
             @for (row of ingredientItemsArray.controls; track row; let i = $index) {
               <div [formGroupName]="i" class="ingredient-row">
                 <mat-form-field appearance="outline" class="ingredient-select">
                   <mat-label>Namirnica</mat-label>
                   <mat-select formControlName="ingredientId">
-                    @for (ing of availableIngredients; track ing.id) {
+                    <mat-select-trigger>
+                      @if (getIngredientById(row.get('ingredientId')?.value); as selectedIng) {
+                        <span [class.branded-ingredient]="isBrandedIngredient(selectedIng)">
+                          {{ selectedIng.name }}
+                          @if (selectedIng.brandName || selectedIng.brand) {
+                            ({{ selectedIng.brandName || selectedIng.brand }})
+                          }
+                        </span>
+                      }
+                    </mat-select-trigger>
+
+                    <div class="select-search-wrapper" (click)="$event.stopPropagation()">
+                      <input
+                        type="text"
+                        class="select-search-input"
+                        placeholder="Pretraži namirnicu..."
+                        [value]="ingredientSearchTerms[i] || ''"
+                        (input)="onIngredientSearchChange(i, $event)"
+                        (keydown)="$event.stopPropagation()"
+                      />
+                    </div>
+
+                    @for (ing of getFilteredIngredients(i); track ing.id) {
                       <mat-option [value]="ing.id">
-                        <span [class.branded-ingredient]="ing.type === 'BRANDED' || ing.isBranded">
+                        <span [class.branded-ingredient]="isBrandedIngredient(ing)">
                           {{ ing.name }}
                           @if (ing.brandName || ing.brand) {
-                            ({{ ing.brandName || ing.brand }})
+                            — {{ ing.brandName || ing.brand }}
                           }
                         </span>
                       </mat-option>
                     }
                   </mat-select>
+                  @if (row.get('ingredientId')?.hasError('required')) {
+                    <mat-error>Izaberite namirnicu.</mat-error>
+                  }
                 </mat-form-field>
 
                 <mat-form-field appearance="outline" class="quantity-field">
@@ -189,26 +211,49 @@
               <mat-card [formGroupName]="i" class="step-item-card">
                 <div class="step-card-header">
                   <strong>Korak {{ i + 1 }}</strong>
-                  <button
-                    mat-icon-button
-                    color="warn"
-                    type="button"
-                    [disabled]="stepsArray.length <= 1"
-                    (click)="removeStepRow(i)"
-                    aria-label="Ukloni korak"
-                  >
-                    <mat-icon>delete</mat-icon>
-                  </button>
+                  <div class="step-order-controls">
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [disabled]="i === 0"
+                      (click)="moveStepUp(i)"
+                      aria-label="Pomeri korak gore"
+                    >
+                      <mat-icon>arrow_upward</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [disabled]="i === stepsArray.length - 1"
+                      (click)="moveStepDown(i)"
+                      aria-label="Pomeri korak dole"
+                    >
+                      <mat-icon>arrow_downward</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      color="warn"
+                      type="button"
+                      [disabled]="stepsArray.length <= 1"
+                      (click)="removeStepRow(i)"
+                      aria-label="Ukloni korak"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="step-card-grid">
                   <mat-form-field appearance="outline">
                     <mat-label>Naslov koraka</mat-label>
                     <input matInput formControlName="title" placeholder="npr. Priprema fila" />
+                    @if (stepCtrl.get('title')?.hasError('required')) {
+                      <mat-error>Naslov koraka je obavezan.</mat-error>
+                    }
                   </mat-form-field>
 
                   <mat-form-field appearance="outline">
-                    <mat-label>Tip termičke obrade</mat-label>
+                    <mat-label>Tip pripreme</mat-label>
                     <mat-select formControlName="preparationType">
                       @for (pt of preparationTypes; track pt) {
                         <mat-option [value]="pt">{{ preparationTypeLabels[pt] }}</mat-option>
@@ -221,19 +266,34 @@
                       Trajanje u minutima {{ isStepDurationRequired(stepCtrl) ? '*' : '(opciono)' }}
                     </mat-label>
                     <input matInput type="number" min="1" formControlName="durationMinutes" />
+                    @if (stepCtrl.get('durationMinutes')?.hasError('required')) {
+                      <mat-error>Trajanje je obavezno za ovaj tip pripreme.</mat-error>
+                    } @else if (stepCtrl.get('durationMinutes')?.hasError('min')) {
+                      <mat-error>Trajanje mora biti najmanje 1 minut.</mat-error>
+                    }
                   </mat-form-field>
 
                   <mat-form-field appearance="outline" class="full-span">
                     <mat-label>Opis koraka</mat-label>
                     <textarea matInput rows="2" formControlName="description"></textarea>
+                    @if (stepCtrl.get('description')?.hasError('required')) {
+                      <mat-error>Opis koraka je obavezan.</mat-error>
+                    }
                   </mat-form-field>
-                </div>
 
-                @if (stepCtrl.hasError('durationRequiredForThermalStep')) {
-                  <p class="validation-hint">
-                    Trajanje u minutima je obavezno za izabrani tip termičke obrade.
-                  </p>
-                }
+                  <div class="full-span">
+                    <app-drag-drop-upload
+                      label="Fotografije za ovaj korak (opciono)"
+                      hint="Prevucite slike koraka ili kliknite za izbor"
+                      accept="image/*"
+                      [multiple]="true"
+                      [disabled]="isUploadingMedia"
+                      [existingUrls]="getStepImageUrls(stepCtrl)"
+                      (filesSelected)="onStepFilesSelected(i, $event)"
+                      (existingUrlRemoved)="removeStepImage(i, $event)"
+                    ></app-drag-drop-upload>
+                  </div>
+                </div>
               </mat-card>
             }
           </div>
@@ -257,70 +317,47 @@
         <form [formGroup]="mediaForm" class="step-section">
           <div class="media-block">
             <h3>Glavna fotografija recepta</h3>
-            <div class="media-controls">
-              <mat-form-field appearance="outline" class="media-url-input">
-                <mat-label>URL glavne slike</mat-label>
-                <input matInput formControlName="mainImageUrl" placeholder="https://..." />
-              </mat-form-field>
-
-              <label class="file-upload-btn">
-                <mat-icon>upload</mat-icon>
-                <span>Otpremi sliku</span>
-                <input type="file" accept="image/*" hidden (change)="onMainImageSelected($event)" />
-              </label>
-            </div>
-
-            @if (mediaForm.controls.mainImageUrl.value) {
-              <img
-                [src]="mediaForm.controls.mainImageUrl.value"
-                alt="Pregled glavne slike"
-                class="preview-image"
-              />
-            }
+            <app-drag-drop-upload
+              label="Prevucite glavnu sliku recepta ovde ili kliknite"
+              hint="JPG, PNG ili WEBP"
+              accept="image/*"
+              [multiple]="false"
+              [disabled]="isUploadingMedia"
+              [existingUrls]="mediaForm.controls.mainImageUrl.value ? [mediaForm.controls.mainImageUrl.value] : []"
+              (filesSelected)="onMainImageFilesSelected($event)"
+              (existingUrlRemoved)="removeMainImage()"
+            ></app-drag-drop-upload>
           </div>
 
           <div class="media-block">
             <h3>Dodatne fotografije</h3>
-            <label class="file-upload-btn">
-              <mat-icon>add_photo_alternate</mat-icon>
-              <span>Dodaj fotografiju</span>
-              <input type="file" accept="image/*" hidden (change)="onAdditionalImageSelected($event)" />
-            </label>
-
-            @if (mediaForm.controls.additionalImages.value.length > 0) {
-              <div class="additional-images-grid">
-                @for (imgUrl of mediaForm.controls.additionalImages.value; track $index; let i =$index) {
-                  <div class="thumb-item">
-                    <img [src]="imgUrl" alt="Dodatna slika" />
-                    <button
-                      mat-icon-button
-                      color="warn"
-                      type="button"
-                      (click)="removeAdditionalImage(i)"
-                      aria-label="Ukloni sliku"
-                    >
-                      <mat-icon>close</mat-icon>
-                    </button>
-                  </div>
-                }
-              </div>
-            }
+            <app-drag-drop-upload
+              label="Prevucite dodatne fotografije ovde ili kliknite"
+              hint="Možete izabrati više slika odjednom"
+              accept="image/*"
+              [multiple]="true"
+              [disabled]="isUploadingMedia"
+              [existingUrls]="mediaForm.controls.additionalImages.value"
+              (filesSelected)="onAdditionalImageFilesSelected($event)"
+              (existingUrlRemoved)="removeAdditionalImage($event)"
+            ></app-drag-drop-upload>
           </div>
 
           <div class="media-block">
             <h3>Video uputstvo (opciono)</h3>
-            <div class="media-controls">
-              <mat-form-field appearance="outline" class="media-url-input">
-                <mat-label>URL video zapisa</mat-label>
-                <input matInput formControlName="videoUrl" placeholder="https://..." />
-              </mat-form-field>
+            <app-drag-drop-upload
+              label="Prevucite video fajl ovde ili kliknite za otpremanje"
+              hint="MP4 ili WEBM"
+              accept="video/*"
+              [multiple]="false"
+              [disabled]="isUploadingMedia"
+              (filesSelected)="onVideoFilesSelected($event)"
+            ></app-drag-drop-upload>
 
-              <label class="file-upload-btn">
-                <mat-icon>videocam</mat-icon>
-                <span>Otpremi video</span>
-                <input type="file" accept="video/*" hidden (change)="onVideoSelected($event)" />
-              </label>
-            </div>
+            <mat-form-field appearance="outline" class="full-span video-url-field">
+              <mat-label>Ili unesite link do video zapisa</mat-label>
+              <input matInput formControlName="videoUrl" placeholder="https://..." />
+            </mat-form-field>
           </div>
 
           <div class="step-actions">
