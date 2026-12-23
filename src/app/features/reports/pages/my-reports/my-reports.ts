@@ -1,8 +1,10 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Report, ReportStatus, ReportTargetType } from '../../../../core/models/report.model';
 import { ReportService } from '../../../../core/services/report.service';
+import { UserService } from '../../../../core/services/user.service';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 
 @Component({
@@ -13,9 +15,11 @@ import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/conf
 })
 export class MyReports implements OnInit {
   private readonly reportService = inject(ReportService);
+  private readonly userService = inject(UserService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   reports: Report[] = [];
   isLoading = false;
@@ -32,10 +36,12 @@ export class MyReports implements OnInit {
   ];
 
   ngOnInit(): void {
+    if (!this.isBrowser || !this.userService.currentUserValue) return;
     this.loadReports();
   }
 
   loadReports(): void {
+    if (!this.isBrowser || !this.userService.currentUserValue) return;
     this.isLoading = true;
     this.reportService.getMyReports().subscribe({
       next: (data) => {
@@ -45,7 +51,11 @@ export class MyReports implements OnInit {
       },
       error: (err) => {
         this.isLoading = false;
-        const msg = err?.error?.message ?? 'Greška pri učitavanju vaših prijava.';
+        const msg =
+          err?.error?.detail ??
+          err?.error?.message ??
+          err?.error?.title ??
+          'Greška pri učitavanju vaših prijava.';
         this.snackBar.open(msg, 'Zatvori', { duration: 3500 });
         this.cdr.markForCheck();
       }
@@ -60,6 +70,8 @@ export class MyReports implements OnInit {
         return 'Komentar';
       case 'IMAGE':
         return 'Slika';
+      default:
+        return String(type);
     }
   }
 
@@ -73,6 +85,8 @@ export class MyReports implements OnInit {
         return 'Odbijena';
       case 'POVUCENA':
         return 'Povučena';
+      default:
+        return String(status);
     }
   }
 
@@ -101,7 +115,11 @@ export class MyReports implements OnInit {
         },
         error: (err) => {
           this.withdrawingId = null;
-          const msg = err?.error?.message ?? 'Nije moguće povući prijavu.';
+          const msg =
+            err?.error?.detail ??
+            err?.error?.message ??
+            err?.error?.title ??
+            'Nije moguće povući prijavu.';
           this.snackBar.open(msg, 'Zatvori', { duration: 3500 });
           this.cdr.markForCheck();
         }

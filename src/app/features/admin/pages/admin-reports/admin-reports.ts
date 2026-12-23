@@ -1,8 +1,10 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Report, ReportStatus, ReportTargetType } from '../../../../core/models/report.model';
 import { ReportService } from '../../../../core/services/report.service';
+import { UserService } from '../../../../core/services/user.service';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { RejectReportDialog } from './reject-report-dialog';
 
@@ -16,9 +18,11 @@ export type AdminReportStatusFilter = 'SVE' | ReportStatus;
 })
 export class AdminReports implements OnInit {
   private readonly reportService = inject(ReportService);
+  private readonly userService = inject(UserService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   reports: Report[] = [];
   selectedStatus: AdminReportStatusFilter = 'NOVA';
@@ -44,7 +48,13 @@ export class AdminReports implements OnInit {
     'actions'
   ];
 
+  private isAdmin(): boolean {
+    const role = String(this.userService.currentUserValue?.role ?? '').toUpperCase();
+    return role === 'ADMIN' || role === 'ROLE_ADMIN';
+  }
+
   ngOnInit(): void {
+    if (!this.isBrowser || !this.isAdmin()) return;
     this.loadReports();
   }
 
@@ -55,6 +65,7 @@ export class AdminReports implements OnInit {
   }
 
   loadReports(): void {
+    if (!this.isBrowser || !this.isAdmin()) return;
     this.isLoading = true;
     const queryStatus = this.selectedStatus === 'SVE' ? undefined : this.selectedStatus;
 
@@ -66,7 +77,11 @@ export class AdminReports implements OnInit {
       },
       error: (err) => {
         this.isLoading = false;
-        const msg = err?.error?.message ?? 'Greška pri učitavanju prijava za moderaciju.';
+        const msg =
+          err?.error?.detail ??
+          err?.error?.message ??
+          err?.error?.title ??
+          'Greška pri učitavanju prijava za moderaciju.';
         this.snackBar.open(msg, 'Zatvori', { duration: 3500 });
         this.cdr.markForCheck();
       }
@@ -85,6 +100,8 @@ export class AdminReports implements OnInit {
         return 'Komentar';
       case 'IMAGE':
         return 'Slika';
+      default:
+        return String(type);
     }
   }
 
@@ -98,6 +115,8 @@ export class AdminReports implements OnInit {
         return 'Odbijena';
       case 'POVUCENA':
         return 'Povučena';
+      default:
+        return String(status);
     }
   }
 
@@ -128,7 +147,11 @@ export class AdminReports implements OnInit {
         },
         error: (err) => {
           this.processingId = null;
-          const msg = err?.error?.message ?? 'Greška prilikom prihvatanja prijave.';
+          const msg =
+            err?.error?.detail ??
+            err?.error?.message ??
+            err?.error?.title ??
+            'Greška prilikom prihvatanja prijave.';
           this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
           this.cdr.markForCheck();
         }
@@ -158,7 +181,11 @@ export class AdminReports implements OnInit {
         },
         error: (err) => {
           this.processingId = null;
-          const msg = err?.error?.message ?? 'Greška prilikom odbijanja prijave.';
+          const msg =
+            err?.error?.detail ??
+            err?.error?.message ??
+            err?.error?.title ??
+            'Greška prilikom odbijanja prijave.';
           this.snackBar.open(msg, 'Zatvori', { duration: 4000 });
           this.cdr.markForCheck();
         }
@@ -169,6 +196,9 @@ export class AdminReports implements OnInit {
   private applyResolvedReport(updated: Report): void {
     if (this.selectedStatus !== 'SVE' && updated.status !== this.selectedStatus) {
       this.reports = this.reports.filter((r) => r.id !== updated.id);
+      if (this.expandedReportId === updated.id) {
+        this.expandedReportId = null;
+      }
     } else {
       this.reports = this.reports.map((r) => (r.id === updated.id ? updated : r));
     }
