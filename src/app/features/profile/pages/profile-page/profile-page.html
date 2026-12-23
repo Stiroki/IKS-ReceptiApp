@@ -65,11 +65,17 @@
           <mat-form-field appearance="outline">
             <mat-label>Region</mat-label>
             <input matInput formControlName="region" placeholder="npr. Vojvodina, Srbija" />
+            @if (editForm.controls.region.hasError('maxlength')) {
+              <mat-error>Region može imati najviše 120 karaktera.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="full-span">
             <mat-label>Biografija</mat-label>
             <textarea matInput rows="3" formControlName="bio"></textarea>
+            @if (editForm.controls.bio.hasError('maxlength')) {
+              <mat-error>Biografija može imati najviše 500 karaktera.</mat-error>
+            }
           </mat-form-field>
 
           <div class="edit-form-actions full-span">

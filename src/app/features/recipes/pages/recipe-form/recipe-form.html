@@ -61,11 +61,17 @@
           <mat-form-field appearance="outline">
             <mat-label>Broj porcija</mat-label>
             <input matInput type="number" min="1" formControlName="defaultPortions" />
+            @if (basicInfoForm.controls.defaultPortions.hasError('required') || basicInfoForm.controls.defaultPortions.hasError('min')) {
+              <mat-error>Broj porcija mora biti najmanje 1.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Ukupno vreme pripreme (min)</mat-label>
             <input matInput type="number" min="1" formControlName="totalDurationMinutes" />
+            @if (basicInfoForm.controls.totalDurationMinutes.hasError('required') || basicInfoForm.controls.totalDurationMinutes.hasError('min')) {
+              <mat-error>Ukupno vreme mora biti najmanje 1 minut.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -134,13 +140,14 @@
                       }
                     </mat-select-trigger>
 
-                    <div class="select-search-wrapper" (click)="$event.stopPropagation()">
+                    <div class="select-search-wrapper">
                       <input
                         type="text"
                         class="select-search-input"
                         placeholder="Pretraži namirnicu..."
                         [value]="ingredientSearchTerms[i] || ''"
                         (input)="onIngredientSearchChange(i, $event)"
+                        (click)="$event.stopPropagation()"
                         (keydown)="$event.stopPropagation()"
                       />
                     </div>
@@ -164,6 +171,9 @@
                 <mat-form-field appearance="outline" class="quantity-field">
                   <mat-label>Količina (opciono)</mat-label>
                   <input matInput type="number" step="0.1" formControlName="quantity" placeholder="npr. 250" />
+                  @if (row.get('quantity')?.hasError('min')) {
+                    <mat-error>Unesite pozitivan broj ili ostavite prazno.</mat-error>
+                  }
                 </mat-form-field>
 
                 <mat-form-field appearance="outline" class="unit-field">
@@ -265,11 +275,20 @@
                     <mat-label>
                       Trajanje u minutima {{ isStepDurationRequired(stepCtrl) ? '*' : '(opciono)' }}
                     </mat-label>
-                    <input matInput type="number" min="1" formControlName="durationMinutes" />
+                    <input
+                      matInput
+                      type="number"
+                      [attr.min]="isStepDurationRequired(stepCtrl) ? 1 : 0"
+                      formControlName="durationMinutes"
+                    />
                     @if (stepCtrl.get('durationMinutes')?.hasError('required')) {
                       <mat-error>Trajanje je obavezno za ovaj tip pripreme.</mat-error>
                     } @else if (stepCtrl.get('durationMinutes')?.hasError('min')) {
-                      <mat-error>Trajanje mora biti najmanje 1 minut.</mat-error>
+                      <mat-error>
+                        {{ isStepDurationRequired(stepCtrl)
+                        ? 'Trajanje mora biti najmanje 1 minut.'
+                        : 'Trajanje ne može biti negativno.' }}
+                      </mat-error>
                     }
                   </mat-form-field>
 

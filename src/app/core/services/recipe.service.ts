@@ -21,6 +21,8 @@ export interface PantryRecipeMatch {
   canPrepareImmediately: boolean;
 }
 
+type CatalogField = string | { id?: number; name?: string } | null;
+
 interface BackendRecipeIngredientDto {
   id?: number;
   ingredient?: {
@@ -31,6 +33,7 @@ interface BackendRecipeIngredientDto {
     type?: IngredientType;
     isBranded?: boolean;
     branded?: boolean;
+    brand?: string;
     brandName?: string;
     allergens?: Allergen[];
   };
@@ -49,10 +52,10 @@ interface BackendRecipeDto {
   id: number;
   title?: string;
   story?: string;
-  mealType?: string;
+  mealType?: CatalogField;
   mealTypes?: string[];
-  dishType?: string;
-  dietType?: string;
+  dishType?: CatalogField;
+  dietType?: CatalogField;
   dietTypes?: string[];
   defaultPortions?: number;
   servings?: number;
@@ -112,8 +115,13 @@ export class RecipeService {
 
   private loadCachedRecipes(): Recipe[] {
     if (!this.isBrowser) return [];
-    const saved = window.localStorage.getItem(this.STORAGE_KEY);
-    return saved ? (JSON.parse(saved) as Recipe[]) : [];
+    try {
+      const saved = window.localStorage.getItem(this.STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as Recipe[]) : [];
+    } catch {
+      window.localStorage.removeItem(this.STORAGE_KEY);
+      return [];
+    }
   }
 
   private saveRecipes(recipes: Recipe[]): void {
@@ -133,6 +141,14 @@ export class RecipeService {
     return url;
   }
 
+  private extractCatalogName(value?: CatalogField): string | undefined {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object' && typeof value.name === 'string') {
+      return value.name;
+    }
+    return undefined;
+  }
+
   private extractAllergens(items: RecipeIngredientItem[]): Allergen[] {
     const byId = new Map<number, Allergen>();
     for (const item of items) {
@@ -150,7 +166,7 @@ export class RecipeService {
           item.ingredient?.type === 'BRANDED' ||
           item.ingredientType === 'BRANDED' ||
           Boolean(item.ingredient?.isBranded ?? item.ingredient?.branded);
-        const brand = item.ingredient?.brandName ?? item.brandName;
+        const brand = item.ingredient?.brandName ?? item.ingredient?.brand ?? item.brandName;
         const mappedAllergens: Allergen[] = Array.isArray(item.ingredient?.allergens)
           ? item.ingredient.allergens
           : (item.allergens ?? []).map((name, idx) => ({ id: idx + 1, name }));
@@ -183,7 +199,7 @@ export class RecipeService {
           item.ingredient?.type ??
           item.ingredientType ??
           (item.ingredient?.branded || item.ingredient?.isBranded ? 'BRANDED' : 'GENERIC'),
-        brandName: item.ingredient?.brandName ?? item.brandName,
+        brandName: item.ingredient?.brandName ?? item.ingredient?.brand ?? item.brandName,
         allergens: Array.isArray(item.ingredient?.allergens)
           ? item.ingredient.allergens.map((a) => a.name)
           : (item.allergens ?? []),
@@ -214,8 +230,9 @@ export class RecipeService {
 
     const portions = dto.defaultPortions ?? dto.servings ?? 2;
     const duration = dto.totalDurationMinutes ?? dto.totalPrepTimeMinutes ?? 30;
-    const mealType = dto.mealType ?? dto.mealTypes?.[0] ?? 'ručak';
-    const dietType = dto.dietType ?? dto.dietTypes?.[0] ?? 'mrsna';
+    const mealType = this.extractCatalogName(dto.mealType) ?? dto.mealTypes?.[0] ?? 'Ručak';
+    const dishType = this.extractCatalogName(dto.dishType) ?? 'Glavno jelo';
+    const dietType = this.extractCatalogName(dto.dietType) ?? dto.dietTypes?.[0] ?? 'Standardna';
 
     return {
       id: dto.id,
@@ -223,7 +240,7 @@ export class RecipeService {
       story: dto.story ?? '',
       mealType,
       mealTypes: Array.isArray(dto.mealTypes) && dto.mealTypes.length > 0 ? dto.mealTypes : [mealType],
-      dishType: dto.dishType ?? 'glavno jelo',
+      dishType,
       dietType,
       dietTypes: Array.isArray(dto.dietTypes) && dto.dietTypes.length > 0 ? dto.dietTypes : [dietType],
       defaultPortions: portions,
@@ -278,13 +295,8 @@ export class RecipeService {
     return this.http.get<BackendRecipeDto[]>(`${this.API_URL}/users/${userId}/recipes`).pipe(
       map((items) => (items ?? []).map((dto) => this.mapBackendRecipe(dto))),
       tap((userRecipes) => {
-        const merged = new Map<number, Recipe>(
-          this.recipesSubject.value.map((r) => [r.id, r])
-        );
-        for (const r of userRecipes) {
-          merged.set(r.id, r);
-        }
-        this.saveRecipes(Array.from(merged.values()));
+        const others = this.recipesSubject.value.filter((r) => r.authorId !== userId);
+        this.saveRecipes([...userRecipes, ...others]);
       })
     );
   }
@@ -396,8 +408,13 @@ export class RecipeService {
 
   private loadPantryIds(): number[] {
     if (!this.isBrowser) return this.defaultPantryIngredientIds;
-    const saved = window.localStorage.getItem(this.PANTRY_KEY);
-    return saved ? (JSON.parse(saved) as number[]) : this.defaultPantryIngredientIds;
+    try {
+      const saved = window.localStorage.getItem(this.PANTRY_KEY);
+      return saved ? (JSON.parse(saved) as number[]) : this.defaultPantryIngredientIds;
+    } catch {
+      window.localStorage.removeItem(this.PANTRY_KEY);
+      return this.defaultPantryIngredientIds;
+    }
   }
 
   getPantryIngredientIds(): Observable<number[]> {
